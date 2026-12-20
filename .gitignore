@@ -1,0 +1,12 @@
+*.bin
+*.elf
+*.map
+*.pyc
+.DS_Store
+__pycache__/
+artifacts/
+build/
+build_variants/
+Final-Build/
+.pio/
+dist/*.bin

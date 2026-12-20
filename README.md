@@ -1,0 +1,68 @@
+# tesla-2can-firmware
+
+面向 **LilyGO T-2CAN / Tesla-2CAN V2（ESP32-S3 双路 CAN）** 的定制开源固件（GPL-3.0）。基于 [t2can-universal-unlock](https://github.com/06066060606060/t2can-universal-unlock)（v3.30.3）与 [baicyber/t2can-no-reboot](https://github.com/baicyber/t2can-no-reboot) 扩展，在原有免重启、BMS 只读监控、Wi-Fi/纯蓝牙互斥模式基础上，新增**方向盘加热（`0x294`）**与**后排三座加热（`0x273`）**控制及实车反馈。
+
+> ⚠️ **安全与免责声明**
+> 本项目仅用于台架测试、代码审阅与研究/教育用途。固件会直接向车辆 CAN 总线发送控制帧，**请勿在公共道路或任何可能造成人身/财产风险的场合使用**。测试、接线、配置、法规合规及一切后果由使用者自行承担。
+>
+> 🔐 **默认密码提醒**：设备默认 Wi-Fi 密码与纯蓝牙鉴权口令均为 `12345678`。**首次使用后请务必在网页端修改 Wi-Fi 密码**（修改后蓝牙鉴权口令会自动同步）。
+
+## 主要功能
+
+1. **免重启 `0x331` 补发（`tlssc_replay.h`）**
+   - 缓存上次成功补丁的 `0x331` 载荷，上电/休眠唤醒后开窗 60 秒以 10 Hz 主动补发，并支持原厂 `0x331` 零延迟回发与冷启动首帧抢发。
+   - 详细设计与边界见 [NO_REBOOT.md](NO_REBOOT.md)。
+2. **只读 BMS 电池健康体检（`bms_monitor.h` + `/bms`）**
+   - 仅监听解码 `0x132 / 0x292 / 0x332 / 0x352 / 0x392 / 0x3D2`，展示满充/出厂容量、SOC、电芯压差、最高/最低单体电压与温度。绝不向总线发帧、不写 Flash。
+3. **Wi-Fi / 纯蓝牙互斥省电模式（`ble_radio_mode.h` + [web/T2CAN-BLE-Bluefy.html](web/T2CAN-BLE-Bluefy.html)）**
+   - 一键切入纯蓝牙控制模式（关闭 Wi-Fi 省电低发热），适配 iPhone Bluefy 及小程序。
+   - 采用 128-bit 随机 Nonce + SHA-256 动态挑战鉴权（空中不传明文密码、单连接独占、连错 5 次锁定 60 秒）。
+   - **硬件兜底**：长按板载 `BOOT`（`GPIO0`）2 秒强制切回 Wi-Fi 模式。
+4. **方向盘加热（`0x294`）与后排三座加热（`0x273`）**
+   - 基于公开 DBC 信号独立实现（`steering_wheel_heat_*.h` / `rear_seat_heat_*.h`），支持网页与 BLE 双端控制：
+     - **方向盘加热**：原厂 / 关 / 自动（`0xC3`，需配合空调温度）/ 1 档（`0xC5`）/ 2 档（`0xCD`）；
+     - **后排三座加热**：左 / 中 / 右独立 原厂 / 关 / 1 档 / 2 档 / 3 档，以及一键全开 3 档 / 全关 / 全原厂。
+   - **2021 款 Model 3 实车适配**：开启加热时按需联动改写 `0x7FF mux2`（`GTW_steeringHeaterEnabled` bit33 / `GTW_rearSeatHeaters` bit10）与 `0x3B3 bit33`（`UI_steeringWheelHeatReq`），并以 `200 ms`（5 Hz）周期保活，切回原厂或关闭即停止改写。
+   - **安全避让**：`0x273` 当帧携带锁车/解锁、前备箱、尾门、鸣笛、断电等 9 类瞬时动作位时自动跳过，绝不缓存或重放。
+   - **实测反馈**：实时解码 `0x343 VCRIGHT_status`（方向盘加热真实占空比 `0~100%`）与 `0x243 mux3`。
+   - **上电默认行为（重要）**：重启/断电后，方向盘加热默认开启 **「自动」** 模式（不写 NVS，需配合空调温度联动）；后排座椅加热默认 **「跟随原厂」**。超过 **3 秒**未收到对应原厂帧（`0x7FF mux2` 为 5 秒）自动停发，防止阻止车辆休眠。
+
+## 硬件与快速上手
+
+- **硬件**：LilyGO T-2CAN / Tesla-2CAN V2（ESP32-S3，16 MB Flash）
+  - CAN A（MCP2515 SPI2，16 MHz 晶振）：`SCK=12, MOSI=11, MISO=13, CS=10, RST=9`（标准 3/Y 为 Body 车身总线）
+  - CAN B（原生 TWAI）：`TX=7, RX=6`（标准 3/Y 为 Chassis 底盘总线）
+  - BOOT 按键：`GPIO0`（长按 2 秒切回 Wi-Fi）
+- **使用步骤**：
+  1. 上电后连接 Wi-Fi 热点 `T2CAN-****`（默认密码 `12345678`），打开 `http://192.168.4.1`；
+  2. 首次使用先选择对应车型拓扑并**修改默认 Wi-Fi 密码**；
+  3. 若接线不需要，请移除板载 `120 Ω` 终端电阻。
+
+## 编译与 CI
+
+仓库不提交 `.bin` / `.elf` 产物。每次推送到 `main` / `feat/**` / `fix/**` 或发起 PR 时，[GitHub Actions](.github/workflows/build.yml) 会自动运行指定的 C++ / Python 宿主机回归测试并编译：
+- `tesla-2can-v2-ota.bin`（网页 OTA 升级包）
+- `tesla-2can-v2-fullflash-16MB.bin`（16 MB 整片烧录包）
+
+固定工具链：`esp32:esp32@3.3.12` + `autowp/arduino-mcp2515#v1.3.1`（详见 [docs/2CAN_CUSTOM_NOTES.md](docs/2CAN_CUSTOM_NOTES.md)）。
+
+## BLE 控制台协议概要
+
+- Service UUID：`6e400001-b5a3-f393-e0a9-e50e24dcca9e`
+- Write (RX)：`6e400002-b5a3-f393-e0a9-e50e24dcca9e`
+- Notify (TX)：`6e400003-b5a3-f393-e0a9-e50e24dcca9e`（无 READ，需订阅 Notify 并按 `\n` 重组）
+- 认证流程：发送 `HELLO` → 收到 `{"auth":0,"nonce":"..."}` → 发送 `AUTH=<sha256_hex(nonce + ":" + password)>`（Android 请先调用 `setBLEMTU(256)`）。
+- 常用指令：`STATUS`、`SWHEAT=0..4`、`RSEAT=<L|C|R|ALL>:<S|0|1|2|3>`、`ALC=0|1`、`BLINK=0|1`、`TLSSC=0|1`、`HW3=0|1`、`RESTORE=0|1`、`WIFI_ONCE`、`WIFI`、`REBOOT`。
+
+## 致谢与授权
+
+固件遵循 **GNU General Public License v3.0**（见 [LICENSE.txt](LICENSE.txt)）。Geist 和 Geist Mono 字体采用 [SIL Open Font License 1.1](fonts/OFL.txt)。
+
+- 上游固件基线：[06066060606060/t2can-universal-unlock](https://github.com/06066060606060/t2can-universal-unlock)
+- 免重启 `0x331` 补发基线：[baicyber/t2can-no-reboot](https://github.com/baicyber/t2can-no-reboot)
+- CAN 信号定义参考：[talas9/tesla-can-signal-db](https://github.com/talas9/tesla-can-signal-db)（MIT）
+- `0x7FF mux2` 配置位参考：[fengbihe/P4-CAN-nowifi](https://github.com/fengbihe/P4-CAN-nowifi)（GPL-3.0）
+
+---
+
+[English](README.en.md) · [Français](README.fr.md)

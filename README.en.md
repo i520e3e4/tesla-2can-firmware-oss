@@ -1,0 +1,42 @@
+# tesla-2can-firmware
+
+Open-source custom firmware (GPL-3.0) for **LilyGO T-2CAN / Tesla-2CAN V2 (ESP32-S3 dual-CAN)**. Built on top of [t2can-universal-unlock](https://github.com/06066060606060/t2can-universal-unlock) (v3.30.3) and [baicyber/t2can-no-reboot](https://github.com/baicyber/t2can-no-reboot), adding **steering wheel heating (`0x294`)** and **rear seat heating (`0x273`)** with live controller feedback, read-only BMS diagnostics, and an exclusive Wi-Fi / BLE control mode.
+
+> ⚠️ **Disclaimer**
+> For bench testing, code review, and educational/research use only. This firmware transmits frames directly onto vehicle CAN buses. **Do not use on public roads or where personal injury or property damage could occur.** You are solely responsible for wiring, configuration, testing, and regulatory compliance.
+>
+> 🔐 **Default Password**: The default Wi-Fi password and BLE authentication passphrase is `12345678`. **Change the Wi-Fi password immediately after first setup** (BLE auth automatically syncs with it).
+
+## Features
+
+1. **No-reboot `0x331` replay (`tlssc_replay.h`)** — Caches the last patched `0x331` payload and replays it on wake/boot (plus low-latency echo). See [NO_REBOOT.md](NO_REBOOT.md).
+2. **Read-only BMS health monitor (`bms_monitor.h` + `/bms`)** — Passive decoding of `0x132 / 0x292 / 0x332 / 0x352 / 0x392 / 0x3D2` (full/BOL kWh, SOC, cell delta, min/max cell voltage & temps).
+3. **Exclusive Wi-Fi / BLE mode (`ble_radio_mode.h` + [web/T2CAN-BLE-Bluefy.html](web/T2CAN-BLE-Bluefy.html))** — Low-power BLE-only mode with 128-bit random nonce + SHA-256 challenge-response authentication (no plaintext password over the air; hold `BOOT` / `GPIO0` for 2 s to force Wi-Fi recovery).
+4. **Steering wheel (`0x294`) & rear seat (`0x273`) heating**
+   - Steering wheel: `STOCK / OFF / AUTO (0xC3) / LOW (0xC5) / HIGH (0xCD)`.
+   - Rear seats (L / C / R independently + All shortcuts): `STOCK / OFF / L1 / L2 / L3`.
+   - On-demand `0x7FF mux2` (`GTW_steeringHeaterEnabled` / `GTW_rearSeatHeaters`) and `0x3B3 bit33` linkage with `200 ms` (5 Hz) keepalive while actively requesting heat; stops immediately when returned to stock or after 3 s without stock frames (`5 s` for `0x7FF mux2`).
+   - Safety guard skips any `0x273` frame carrying momentary vehicle actions (frunk, lock, stop12v, mirrorFold, remoteStart, powerOff, trunk, horn, driveState).
+   - Live feedback from `0x343 VCRIGHT_status` duty cycle (`0–100%`) and `0x243 mux3`.
+   - **Boot default**: Steering wheel defaults to **AUTO** (volatile RAM only; requires HVAC climate active to command duty cycle); rear seats default to **STOCK**.
+
+## Build & CI
+
+Prebuilt binaries are not committed to the repository. [GitHub Actions](.github/workflows/build.yml) runs selected C++ and Python host regression tests and compiles:
+- `tesla-2can-v2-ota.bin` (Web OTA)
+- `tesla-2can-v2-fullflash-16MB.bin` (16 MB full flash)
+
+Pinned toolchain: `esp32:esp32@3.3.12` + `autowp/arduino-mcp2515#v1.3.1`. See [docs/2CAN_CUSTOM_NOTES.md](docs/2CAN_CUSTOM_NOTES.md) for pinout details.
+
+## License & Credits
+
+The firmware is licensed under **GNU General Public License v3.0** ([LICENSE.txt](LICENSE.txt)). The Geist and Geist Mono fonts use the [SIL Open Font License 1.1](fonts/OFL.txt).
+
+- Upstream base: [06066060606060/t2can-universal-unlock](https://github.com/06066060606060/t2can-universal-unlock)
+- No-reboot `0x331` replay base: [baicyber/t2can-no-reboot](https://github.com/baicyber/t2can-no-reboot)
+- CAN signal reference: [talas9/tesla-can-signal-db](https://github.com/talas9/tesla-can-signal-db) (MIT)
+- `0x7FF mux2` config bit reference: [fengbihe/P4-CAN-nowifi](https://github.com/fengbihe/P4-CAN-nowifi) (GPL-3.0)
+
+---
+
+[中文](README.md) · [Français](README.fr.md)

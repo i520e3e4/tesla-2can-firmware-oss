@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>T2CAN 安全蓝牙控制台 (Bluefy)</title>
+<style>
+:root{--bg:#0f1115;--card:#181c24;--fg:#f2f4f8;--sub:#8f98a8;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--line:#262c38;--acc:#3b82f6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;padding:14px;max-width:560px;margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:8px}
+.title{font-size:18px;font-weight:700}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:600;cursor:pointer}
+.btn.sec{background:#232936;color:var(--fg);border:1px solid var(--line)}
+.btn.warn{background:#b45309;color:#fff}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.badge{font-size:12px;padding:4px 9px;border-radius:999px;font-weight:600;background:#1f2937;color:var(--sub)}
+.badge.ok{background:rgba(34,197,94,.16);color:var(--ok)}.badge.warn{background:rgba(245,158,11,.16);color:var(--warn)}.badge.bad{background:rgba(239,68,68,.16);color:var(--bad)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.kv{background:#12151c;border:1px solid var(--line);border-radius:10px;padding:10px}
+.k{font-size:12px;color:var(--sub);margin-bottom:4px}.v{font-size:18px;font-weight:700}
+.row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.row:last-child{border-bottom:none}
+.sw{position:relative;width:48px;height:28px;display:inline-block}
+.sw input{opacity:0;width:0;height:0}
+.tr{position:absolute;inset:0;background:#374151;border-radius:999px;transition:.2s}
+.tr:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.sw input:checked+.tr{background:var(--ok)}.sw input:checked+.tr:before{transform:translateX(20px)}
+select,input[type=password],input[type=text]{background:#12151c;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+.pinbar{display:flex;gap:8px;align-items:center;margin-top:8px}
+.pinbar input{flex:1;min-width:0}
+.swhbar{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}
+.swhbar .btn{padding:9px 4px;font-size:13px;background:#232936;color:var(--fg);border:1px solid var(--line)}
+.swhbar .btn.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.note{font-size:12px;color:var(--sub);line-height:1.5;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="title">T2CAN 蓝牙控制台</div>
+  <button class="btn" id="connBtn" onclick="connectBle()">连接蓝牙</button>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <span class="badge" id="bleState">未连接</span>
+    <span class="k" id="meta" style="margin:0">—</span>
+  </div>
+  <div class="pinbar">
+    <input id="pinInput" type="password" placeholder="输入设备 Wi-Fi 密码（默认 12345678，自动记住）" autocomplete="off">
+    <button class="btn sec" style="padding:8px 10px" onclick="togglePinVis()" id="pinEye">显示</button>
+    <button class="btn sec" style="padding:8px 10px" onclick="savePinAndRetry()">确认</button>
+  </div>
+  <div class="grid">
+    <div class="kv"><div class="k">CAN A (车身)</div><div class="v" id="canA">—</div></div>
+    <div class="kv"><div class="k">CAN B (底盘)</div><div class="v" id="canB">—</div></div>
+  </div>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:baseline">
+    <div><div class="k">电池健康度 (SoH)</div><div style="font-size:32px;font-weight:800" id="soh">—</div></div>
+    <select id="capSel">
+      <option value="auto">自动(车端出厂值)</option>
+      <option value="55">55 kWh</option>
+      <option value="60">60 kWh</option>
+      <option value="62.5">62.5 kWh</option>
+      <option value="75">75 kWh</option>
+      <option value="78.4">78.4 kWh</option>
+      <option value="82">82 kWh</option>
+    </select>
+  </div>
+  <div class="grid">
+    <div class="kv"><div class="k">满充 / 出厂容量</div><div class="v" id="cap">—</div></div>
+    <div class="kv"><div class="k">剩余电量 / SOC</div><div class="v" id="rem">—</div></div>
+    <div class="kv"><div class="k">电芯压差</div><div class="v" id="dmv">—</div></div>
+    <div class="kv"><div class="k">最高 / 最低温度</div><div class="v" id="tmp">—</div></div>
+    <div class="kv"><div class="k">最高 / 最低单体</div><div class="v" id="cell">—</div></div>
+    <div class="kv"><div class="k">电压 / 实时功率</div><div class="v" id="pwr">—</div></div>
+  </div>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <div style="font-size:15px;font-weight:700">方向盘加热（0x294）</div>
+    <span class="badge" id="swhBadge">未连接</span>
+  </div>
+  <div class="swhbar" id="swhBar">
+    <button class="btn" data-swh="0" onclick="sendCmd('SWHEAT=0')">原厂</button>
+    <button class="btn" data-swh="1" onclick="sendCmd('SWHEAT=1')">关</button>
+    <button class="btn" data-swh="2" onclick="sendCmd('SWHEAT=2')">自动</button>
+    <button class="btn" data-swh="3" onclick="sendCmd('SWHEAT=3')">1 档</button>
+    <button class="btn" data-swh="4" onclick="sendCmd('SWHEAT=4')">2 档</button>
+  </div>
+  <div class="note" id="swhNote">监听车身总线 0x294，断电重启默认开启「自动」（需开空调）；超 3 秒无原厂帧自动停发。</div>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <div style="font-size:15px;font-weight:700">后排座椅加热（0x273）</div>
+    <span class="badge" id="rshBadge">未连接</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px">
+    <button class="btn sec" data-rsh-all="3" onclick="sendCmd('RSEAT=ALL:3')">全开 3 档</button>
+    <button class="btn sec" data-rsh-all="0" onclick="sendCmd('RSEAT=ALL:0')">全关</button>
+    <button class="btn sec" data-rsh-all="S" onclick="sendCmd('RSEAT=ALL:S')">全原厂</button>
+  </div>
+  <div class="k" style="margin-top:10px">后排左</div>
+  <div class="swhbar" style="margin-top:4px"><button class="btn" data-rsh="0:0" onclick="sendCmd('RSEAT=L:S')">原厂</button><button class="btn" data-rsh="0:1" onclick="sendCmd('RSEAT=L:0')">关</button><button class="btn" data-rsh="0:2" onclick="sendCmd('RSEAT=L:1')">1 档</button><button class="btn" data-rsh="0:3" onclick="sendCmd('RSEAT=L:2')">2 档</button><button class="btn" data-rsh="0:4" onclick="sendCmd('RSEAT=L:3')">3 档</button></div>
+  <div class="k" style="margin-top:8px">后排中</div>
+  <div class="swhbar" style="margin-top:4px"><button class="btn" data-rsh="1:0" onclick="sendCmd('RSEAT=C:S')">原厂</button><button class="btn" data-rsh="1:1" onclick="sendCmd('RSEAT=C:0')">关</button><button class="btn" data-rsh="1:2" onclick="sendCmd('RSEAT=C:1')">1 档</button><button class="btn" data-rsh="1:3" onclick="sendCmd('RSEAT=C:2')">2 档</button><button class="btn" data-rsh="1:4" onclick="sendCmd('RSEAT=C:3')">3 档</button></div>
+  <div class="k" style="margin-top:8px">后排右</div>
+  <div class="swhbar" style="margin-top:4px"><button class="btn" data-rsh="2:0" onclick="sendCmd('RSEAT=R:S')">原厂</button><button class="btn" data-rsh="2:1" onclick="sendCmd('RSEAT=R:0')">关</button><button class="btn" data-rsh="2:2" onclick="sendCmd('RSEAT=R:1')">1 档</button><button class="btn" data-rsh="2:3" onclick="sendCmd('RSEAT=R:2')">2 档</button><button class="btn" data-rsh="2:4" onclick="sendCmd('RSEAT=R:3')">3 档</button></div>
+  <div class="note" id="rshNote">监听车身总线 0x273，携带锁车/鸣笛/开箱瞬时指令时自动避让；断电重启默认恢复原厂。</div>
+</div>
+
+<div class="card">
+  <div style="font-size:15px;font-weight:700;margin-bottom:4px">常用功能开关</div>
+  <div class="row"><span>非高速 ALC（普通道路打灯变道）</span><label class="sw"><input id="swAlc" type="checkbox" onchange="sendCmd('ALC='+(this.checked?1:0))"><span class="tr"></span></label></div>
+  <div class="row"><span>自动转向灯（NOA 变道自动打灯）</span><label class="sw"><input id="swBlink" type="checkbox" onchange="sendCmd('BLINK='+(this.checked?1:0))"><span class="tr"></span></label></div>
+  <div class="row"><span>TLSSC（红绿灯识别控制）</span><label class="sw"><input id="swTlssc" type="checkbox" onchange="sendCmd('TLSSC='+(this.checked?1:0))"><span class="tr"></span></label></div>
+  <div class="row"><span>V12/V13 HW3（关=扩召唤85m）</span><label class="sw"><input id="swHw3" type="checkbox" onchange="sendCmd('HW3='+(this.checked?1:0))"><span class="tr"></span></label></div>
+  <div class="row"><span style="color:#f87171">恢复 TLSSC（0x331 改写）</span><label class="sw"><input id="swRestore" type="checkbox" onchange="sendCmd('RESTORE='+(this.checked?1:0))"><span class="tr"></span></label></div>
+</div>
+
+<div class="card">
+  <div style="font-size:15px;font-weight:700;margin-bottom:10px">无线模式切换（互斥省电）</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <button class="btn warn" onclick="if(confirm('临时开启 Wi-Fi 热点（用于完整网页或 OTA 升级），下次重启/断电后自动恢复纯蓝牙模式。确认？'))sendCmd('WIFI_ONCE')">临时开 Wi-Fi (OTA用)</button>
+    <button class="btn sec" onclick="if(confirm('永久切回 Wi-Fi 热点模式（关闭蓝牙），确认？'))sendCmd('WIFI')">永久切回 Wi-Fi</button>
+  </div>
+  <div class="note">安全说明：蓝牙名与口令自动同步你板子的 Wi-Fi 设置（采用动态随机挑战 SHA-256 校验，空中不传明文密码，连上即停广播）。若需硬件强切回 Wi-Fi，长按板载 <b>BOOT 键 2 秒</b>。</div>
+</div>
+
+<script>
+const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const RX ='6e400002-b5a3-f393-e0a9-e50e24dcca9e';
+const TX ='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+const $=id=>document.getElementById(id);
+let rxChar=null,lastData=null,rxBuf='',authed=false,lastNonce='';
+const dec=new TextDecoder();
+const sel=$('capSel');
+sel.value=localStorage.getItem('bleCapRef')||'auto';
+sel.onchange=()=>{localStorage.setItem('bleCapRef',sel.value);if(lastData)render(lastData);};
+$('pinInput').value=localStorage.getItem('blePin')||'';
+
+// 纯 JS 标准 SHA-256（兼容 file:// 本地文件与 iOS Bluefy，无 crypto.subtle 限制）
+function sha256Hex(str){
+  const bytes=new TextEncoder().encode(str);
+  const K=[
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  let H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const bitLen=bytes.length*8;
+  const padLen=(((bytes.length+9+63)>>6)<<6);
+  const buf=new Uint8Array(padLen);
+  buf.set(bytes);buf[bytes.length]=0x80;
+  const dv=new DataView(buf.buffer);
+  dv.setUint32(padLen-8,Math.floor(bitLen/0x100000000),false);
+  dv.setUint32(padLen-4,bitLen>>>0,false);
+  const W=new Uint32Array(64);
+  const rotr=(x,n)=>(x>>>n)|(x<<(32-n));
+  for(let i=0;i<padLen;i+=64){
+    for(let t=0;t<16;t++)W[t]=dv.getUint32(i+t*4,false);
+    for(let t=16;t<64;t++){
+      const s0=rotr(W[t-15],7)^rotr(W[t-15],18)^(W[t-15]>>>3);
+      const s1=rotr(W[t-2],17)^rotr(W[t-2],19)^(W[t-2]>>>10);
+      W[t]=(W[t-16]+s0+W[t-7]+s1)>>>0;
+    }
+    let [a,b,c,d,e,f,g,h]=H;
+    for(let t=0;t<64;t++){
+      const S1=rotr(e,6)^rotr(e,11)^rotr(e,25);
+      const ch=(e&f)^((~e)&g);
+      const t1=(h+S1+ch+K[t]+W[t])>>>0;
+      const S0=rotr(a,2)^rotr(a,13)^rotr(a,22);
+      const maj=(a&b)^(a&c)^(b&c);
+      const t2=(S0+maj)>>>0;
+      h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0;
+    }
+    H=[(H[0]+a)>>>0,(H[1]+b)>>>0,(H[2]+c)>>>0,(H[3]+d)>>>0,(H[4]+e)>>>0,(H[5]+f)>>>0,(H[6]+g)>>>0,(H[7]+h)>>>0];
+  }
+  return H.map(v=>v.toString(16).padStart(8,'0')).join('');
+}
+
+function togglePinVis(){
+  const inp=$('pinInput');
+  const show=inp.type==='password';
+  inp.type=show?'text':'password';
+  $('pinEye').textContent=show?'隐藏':'显示';
+}
+
+function savePinAndRetry(){
+  const pin=$('pinInput').value.trim();
+  if(pin)localStorage.setItem('blePin',pin);
+  if(rxChar&&!authed){
+    if(lastNonce&&pin)sendRaw('AUTH='+sha256Hex(lastNonce+':'+pin));
+    else sendRaw('HELLO');
+  }
+}
+
+async function sendRaw(cmd){
+  if(!rxChar)return;
+  const data=new TextEncoder().encode(cmd+'\n');
+  try{
+    if(rxChar.writeValueWithResponse){await rxChar.writeValueWithResponse(data);}
+    else{await rxChar.writeValue(data);}
+  }catch(e){
+    try{await rxChar.writeValueWithoutResponse(data);}catch(e2){alert('发送失败: '+e2);}
+  }
+}
+
+async function sendCmd(cmd){
+  if(!rxChar){alert('请先点击右上角「连接蓝牙」');return;}
+  if(!authed){alert('尚未通过密码鉴权，请先在上方输入 Wi-Fi 密码并点「确认」');return;}
+  await sendRaw(cmd);
+}
+
+async function connectBle(){
+  try{
+    const pin=$('pinInput').value.trim();
+    if(pin)localStorage.setItem('blePin',pin);
+    $('bleState').textContent='搜索中…';$('bleState').className='badge warn';
+    // 按服务 UUID 过滤，自动匹配你自定义的蓝牙/Wi-Fi 名称（如 T2-XXXX）
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}],optionalServices:[SVC]});
+    dev.addEventListener('gattserverdisconnected',()=>{
+      $('bleState').textContent='已断开';$('bleState').className='badge bad';
+      rxChar=null;authed=false;lastNonce='';
+    });
+    const srv=await dev.gatt.connect();
+    const svc=await srv.getPrimaryService(SVC);
+    rxChar=await svc.getCharacteristic(RX);
+    const txChar=await svc.getCharacteristic(TX);
+    rxBuf='';authed=false;lastNonce='';
+    await txChar.startNotifications();
+    txChar.addEventListener('characteristicvaluechanged',e=>{
+      rxBuf+=dec.decode(e.target.value,{stream:true});
+      let idx;
+      while((idx=rxBuf.indexOf('\n'))>=0){
+        const line=rxBuf.slice(0,idx).trim();
+        rxBuf=rxBuf.slice(idx+1);
+        if(!line)continue;
+        try{handleMsg(JSON.parse(line));}catch(_){}
+      }
+      if(rxBuf.length>2048)rxBuf='';
+    });
+    $('bleState').textContent='正在安全校验…';$('bleState').className='badge warn';
+    await sendRaw('HELLO');
+  }catch(e){
+    $('bleState').textContent='连接失败';$('bleState').className='badge bad';
+    alert('蓝牙连接失败: '+e);
+  }
+}
+
+async function handleMsg(d){
+  if(d.auth===0){
+    authed=false;
+    if(d.nonce)lastNonce=d.nonce;
+    if(d.err==='locked'){
+      $('bleState').textContent='密码错过多，已锁定 '+(d.sec||60)+'s';$('bleState').className='badge bad';
+      return;
+    }
+    if(d.err==='bad_pin'){
+      $('bleState').textContent='密码错误（剩余 '+(d.left||0)+' 次）';$('bleState').className='badge bad';
+      return;
+    }
+    if(d.nonce){
+      const pin=$('pinInput').value.trim();
+      if(pin){
+        await sendRaw('AUTH='+sha256Hex(d.nonce+':'+pin));
+      }else{
+        $('bleState').textContent='请输入密码并点「确认」';$('bleState').className='badge warn';
+      }
+    }
+    return;
+  }
+  if(d.auth===1){
+    authed=true;
+    $('bleState').textContent='已安全连接'+(d.name?' · '+d.name:'');$('bleState').className='badge ok';
+    if(d.fw){lastData=d;render(d);}
+  }
+}
+
+function render(d){
+  $('meta').textContent=d.fw+' · RAM '+(d.heap/1024).toFixed(0)+'KB · '+d.up+'s';
+  $('canA').textContent=d.canA?'正常在线':'无报文';$('canA').style.color=d.canA?'var(--ok)':'var(--warn)';
+  $('canB').textContent=d.canB?'正常在线':'无报文';$('canB').style.color=d.canB?'var(--ok)':'var(--warn)';
+  $('swAlc').checked=!!d.alc;
+  $('swBlink').checked=!!d.blink;
+  $('swTlssc').checked=!!d.tlssc;
+  $('swHw3').checked=!!d.hw3;
+  $('swRestore').checked=!!d.restore;
+  if(d.swh!=null){
+    const sup=d.swhSup!==0,cur=Number(d.swh||0);
+    document.querySelectorAll('[data-swh]').forEach(b=>{
+      b.classList.toggle('on',Number(b.dataset.swh)===cur);
+      b.disabled=!sup&&Number(b.dataset.swh)!==0;
+    });
+    const stkMap={OFF:'关',AUTO:'自动',LOW:'1 档',HIGH:'2 档',NONE:'无报文'};
+    const stk=stkMap[d.swhStk]||d.swhStk||'—';
+    const dc=(d.swhDc!=null&&Number(d.swhDc)<=100)?(Number(d.swhDc)+'%'):'—';
+    if(!sup){$('swhBadge').textContent='当前拓扑不支持';$('swhBadge').className='badge bad';}
+    else if(cur===0){$('swhBadge').textContent='原厂 · '+stk+' · 输出 '+dc;$('swhBadge').className='badge';}
+    else if(d.swhFresh){$('swhBadge').textContent='运行中 · 输出 '+dc;$('swhBadge').className='badge ok';}
+    else{$('swhBadge').textContent='等待 0x294';$('swhBadge').className='badge warn';}
+    $('swhNote').textContent='0x294 收 '+(d.swhRx||0)+' / 发 '+(d.swhTx||0)+' · 使能发 '+(d.cfgTx||0)+' · 实测输出 '+dc+'。';
+  }
+  if(Array.isArray(d.rsh)){
+    const sup=d.swhSup!==0,any=d.rsh.some(v=>Number(v)!==0);
+    document.querySelectorAll('[data-rsh]').forEach(b=>{
+      const [z,m]=b.dataset.rsh.split(':').map(Number);
+      b.classList.toggle('on',Number(d.rsh[z]||0)===m);
+      b.disabled=!sup&&m!==0;
+    });
+    document.querySelectorAll('[data-rsh-all]').forEach(b=>{b.disabled=!sup&&b.dataset.rshAll!=='S';});
+    const stk=Array.isArray(d.rshStk)?d.rshStk.join('/'):'—';
+    if(!sup){$('rshBadge').textContent='当前拓扑不支持';$('rshBadge').className='badge bad';}
+    else if(!any){$('rshBadge').textContent='原厂 · '+stk;$('rshBadge').className='badge';}
+    else if(d.rshFresh){$('rshBadge').textContent='运行中 · 原厂 '+stk;$('rshBadge').className='badge ok';}
+    else{$('rshBadge').textContent='等待 0x273';$('rshBadge').className='badge warn';}
+    $('rshNote').textContent='0x273 收 '+(d.rshRx||0)+' / 发 '+(d.rshTx||0)+' · 使能发 '+(d.cfgTx||0)+' · 瞬时动作帧自动避让。';
+  }
+  if(d.bms){
+    $('cap').textContent=d.full.toFixed(1)+' / '+(d.bol>10?d.bol.toFixed(1):'—')+' kWh';
+    $('rem').textContent=d.rem.toFixed(1)+' kWh · '+d.soc.toFixed(0)+'%';
+    $('dmv').textContent=d.dMv+' mV';
+    $('tmp').textContent=d.tMax.toFixed(1)+' / '+d.tMin.toFixed(1)+' °C';
+    $('cell').textContent=d.cMax.toFixed(3)+' / '+d.cMin.toFixed(3)+' V';
+    $('pwr').textContent=d.v.toFixed(1)+' V · '+d.kw.toFixed(1)+' kW';
+    const ref=(sel.value==='auto')?(d.bol>20?d.bol:0):parseFloat(sel.value);
+    if(ref>20&&d.full>10){
+      const soh=Math.min(100,(d.full/ref)*100);
+      $('soh').textContent=soh.toFixed(1)+'%';
+      $('soh').style.color=soh>=90?'var(--ok)':(soh>=80?'var(--warn)':'var(--bad)');
+    }else{$('soh').textContent='选容量';}
+  }
+}
+</script>
+</body>
+</html>

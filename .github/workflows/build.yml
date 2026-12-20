@@ -1,0 +1,89 @@
+name: Build Tesla-2CAN V2 Firmware
+
+on:
+  push:
+    branches: ["main", "feat/**", "fix/**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run C++ and Python host regression tests
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror -I. tests/test_can_usb_logger_pure.cpp -o /tmp/test_usb_v2 && /tmp/test_usb_v2
+          c++ -std=c++17 -Wall -Wextra -Werror -I. tests/test_steering_wheel_heat_pure.cpp -o /tmp/test_swheat_v2 && /tmp/test_swheat_v2
+          c++ -std=c++17 -Wall -Wextra -Werror -I. tests/test_rear_seat_heat_pure.cpp -o /tmp/test_rseat_v2 && /tmp/test_rseat_v2
+          python3 tests/test_maintenance_stop_host.py
+          python3 tests/test_maintenance_ota_host.py
+          python3 tests/test_can_usb_logger_contract.py
+          python3 tests/test_can_usb_mode_host.py
+          python3 tests/test_can_usb_task_host.py
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dashboard compression tool (optional zopfli)
+        run: pip install -r tools/requirements-dashboard.txt
+
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 core 3.3.12 & pinned arduino-mcp2515 (v1.3.1)
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config set network.connection_timeout 300s
+          arduino-cli config set library.enable_unsafe_install true
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.3.12 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli lib install --git-url https://github.com/autowp/arduino-mcp2515.git#v1.3.1
+
+      - name: Stage sketch (preserving root dashboard_source.html)
+        run: |
+          python3 - <<'PY'
+          import pathlib, shutil, subprocess, sys
+          root = pathlib.Path(".").resolve()
+          staged = pathlib.Path("/tmp/sketch/T2CAN-Universal-v3.30.3-LP_YL")
+          if staged.exists():
+              shutil.rmtree(staged)
+          skip = {".git", ".github", "build", "build_variants", "Final-Build", "__pycache__", ".pio", "tests", "docs", "web"}
+          shutil.copytree(root, staged, ignore=lambda d, names: [n for n in names if n in skip])
+          subprocess.run([sys.executable, str(staged / "tools/build_dashboard.py")], check=True)
+          PY
+
+      - name: Compile Tesla-2CAN V2
+        run: |
+          FQBN="esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,DFUOnBoot=default,MSCOnBoot=default,DebugLevel=none,EraseFlash=none,EventsCore=1,LoopCore=1,JTAGAdapter=default,UploadMode=default"
+          OUT_DIR="/tmp/out-v2"
+          BUILD_DIR="/tmp/build-v2"
+          arduino-cli compile --fqbn "$FQBN" --build-path "$BUILD_DIR" --output-dir "$OUT_DIR" \
+            /tmp/sketch/T2CAN-Universal-v3.30.3-LP_YL
+          mkdir -p artifacts
+          cp "$OUT_DIR/T2CAN-Universal-v3.30.3-LP_YL.ino.bin" "artifacts/tesla-2can-v2-ota.bin"
+          cp "$OUT_DIR/T2CAN-Universal-v3.30.3-LP_YL.ino.merged.bin" "artifacts/tesla-2can-v2-fullflash-16MB.bin"
+          ls -lh artifacts/
+
+      - name: Upload firmware binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-tesla-2can-v2
+          path: artifacts/*.bin
+          retention-days: 14
