@@ -63,6 +63,12 @@
 - CAN 信号定义参考：[talas9/tesla-can-signal-db](https://github.com/talas9/tesla-can-signal-db)（MIT）
 - `0x7FF mux2` 配置位参考：[fengbihe/P4-CAN-nowifi](https://github.com/fengbihe/P4-CAN-nowifi)（GPL-3.0）
 
+## 赞赏支持
+
+如果这个项目帮到了你，可以用微信扫码赞赏。
+
+<img src="docs/support/wechat-reward-code.png" width="320" alt="微信赞赏码">
+
 ---
 
 [English](README.en.md) · [Français](README.fr.md)
