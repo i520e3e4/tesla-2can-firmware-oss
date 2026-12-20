@@ -67,7 +67,7 @@
 
 如果这个项目帮到了你，可以用微信扫码赞赏。
 
-<img src="docs/support/wechat-reward-code.png" width="320" alt="微信赞赏码">
+<img src="docs/support/wechat-reward-code.jpg" width="320" alt="微信赞赏码">
 
 ---
 
