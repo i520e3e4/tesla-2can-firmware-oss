@@ -7,6 +7,17 @@
 >
 > 🔐 **默认密码提醒**：设备默认 Wi-Fi 密码与纯蓝牙鉴权口令均为 `12345678`。**首次使用后请务必在网页端修改 Wi-Fi 密码**（修改后蓝牙鉴权口令会自动同步）。
 
+## 固件下载
+
+本项目首发版 [v1.0.0](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.0) 适用于 **LilyGO T-2CAN 普通版 / Tesla-2CAN V2**（ESP32-S3、16 MB Flash、MCP2515）。T-2CAN-FD（MCP2518）和 3CAN 板不兼容。设备界面沿用上游版本号 `v3.30.3`。
+
+| 使用场景 | 直接下载 | 使用方式 |
+|---|---|---|
+| 新板首次安装或恢复 | [完整线刷包（16 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/tesla-2can-v2-fullflash-16MB.bin) | 通过 USB 从地址 `0x0` 写入整片镜像，会覆盖原有设置和配对记录。 |
+| 已安装本项目固件且分区兼容 | [网页 OTA 升级包（1.54 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/tesla-2can-v2-ota.bin) | 在设备网页的「固件更新」中上传 OTA 文件。请勿上传整片镜像。 |
+
+下载后可用 [SHA-256 校验文件](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/SHA256SUMS.txt) 核对文件。首次安装请先断开车辆 CAN，完成台架检查后再按[快速上手](#硬件与快速上手)配置设备。
+
 ## 主要功能
 
 1. **免重启 `0x331` 补发（`tlssc_replay.h`）**
@@ -40,9 +51,7 @@
 
 ## 编译与 CI
 
-仓库不提交 `.bin` / `.elf` 产物。每次推送到 `main` / `feat/**` / `fix/**` 或发起 PR 时，[GitHub Actions](.github/workflows/build.yml) 会自动运行指定的 C++ / Python 宿主机回归测试并编译：
-- `tesla-2can-v2-ota.bin`（网页 OTA 升级包）
-- `tesla-2can-v2-fullflash-16MB.bin`（16 MB 整片烧录包）
+发布版固件保存在 [GitHub Releases](https://github.com/szkeyang/tesla-2can-firmware-oss/releases)。[GitHub Actions](.github/workflows/build.yml) 在推送到 `main`、`feat/**`、`fix/**` 或向 `main` 提交 PR 时运行指定的 C++ 和 Python 宿主机测试，并编译两种镜像。Actions 临时构建产物保留 14 天。
 
 固定工具链：`esp32:esp32@3.3.12` + `autowp/arduino-mcp2515#v1.3.1`（详见 [docs/2CAN_CUSTOM_NOTES.md](docs/2CAN_CUSTOM_NOTES.md)）。
 

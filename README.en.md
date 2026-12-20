@@ -7,6 +7,17 @@ Open-source custom firmware (GPL-3.0) for **LilyGO T-2CAN / Tesla-2CAN V2 (ESP32
 >
 > 🔐 **Default Password**: The default Wi-Fi password and BLE authentication passphrase is `12345678`. **Change the Wi-Fi password immediately after first setup** (BLE auth automatically syncs with it).
 
+## Firmware downloads
+
+[Release v1.0.0](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.0) targets **LilyGO T-2CAN (standard) / Tesla-2CAN V2** with an ESP32-S3, 16 MB flash and MCP2515. T-2CAN-FD (MCP2518) and 3CAN boards are incompatible. The dashboard displays the upstream version `v3.30.3`.
+
+| Use case | Direct download | Installation |
+|---|---|---|
+| First installation or recovery | [Full flash image (16 MiB)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/tesla-2can-v2-fullflash-16MB.bin) | Write the image over USB at `0x0`. This overwrites existing settings and pairings. |
+| Updating this firmware with a compatible partition layout | [Web OTA image (1.54 MiB)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/tesla-2can-v2-ota.bin) | Upload only the OTA file in the dashboard's firmware update panel. |
+
+Verify the download with [SHA-256 checksums](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/SHA256SUMS.txt). For the first installation, disconnect the vehicle CAN buses and test on the bench.
+
 ## Features
 
 1. **No-reboot `0x331` replay (`tlssc_replay.h`)** — Caches the last patched `0x331` payload and replays it on wake/boot (plus low-latency echo). See [NO_REBOOT.md](NO_REBOOT.md).
@@ -22,9 +33,7 @@ Open-source custom firmware (GPL-3.0) for **LilyGO T-2CAN / Tesla-2CAN V2 (ESP32
 
 ## Build & CI
 
-Prebuilt binaries are not committed to the repository. [GitHub Actions](.github/workflows/build.yml) runs selected C++ and Python host regression tests and compiles:
-- `tesla-2can-v2-ota.bin` (Web OTA)
-- `tesla-2can-v2-fullflash-16MB.bin` (16 MB full flash)
+Published binaries are available from [GitHub Releases](https://github.com/szkeyang/tesla-2can-firmware-oss/releases). [GitHub Actions](.github/workflows/build.yml) runs selected C++ and Python host tests and builds both images. Temporary Actions artifacts expire after 14 days.
 
 Pinned toolchain: `esp32:esp32@3.3.12` + `autowp/arduino-mcp2515#v1.3.1`. See [docs/2CAN_CUSTOM_NOTES.md](docs/2CAN_CUSTOM_NOTES.md) for pinout details.
 

@@ -25,7 +25,7 @@
 
 ## 3. 编译与获取固件包
 
-- 仓库不提交 `.bin` / `.elf` 编译产物；每次 push / PR 会由 [.github/workflows/build.yml](../.github/workflows/build.yml) 自动运行主机回归测试并编译：
-  - `tesla-2can-v2-ota.bin`（网页 OTA 升级包）
-  - `tesla-2can-v2-fullflash-16MB.bin`（16 MB 整片烧录包）
+- 从 [README 下载区](../README.md#固件下载) 选择对应的固件包。各版本的镜像、校验文件和对应源码见 [GitHub Releases](https://github.com/szkeyang/tesla-2can-firmware-oss/releases)。
+- 新板或恢复使用 `tesla-2can-v2-fullflash-16MB.bin`。已有兼容分区的设备可在网页「固件更新」中上传 `tesla-2can-v2-ota.bin`。
+- [GitHub Actions](../.github/workflows/build.yml) 运行宿主机测试并编译两种镜像，临时构建产物保留 14 天。
 - 固定工具链：`esp32:esp32@3.3.12` + `autowp/arduino-mcp2515#v1.3.1`。
