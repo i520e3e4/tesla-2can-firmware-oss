@@ -16,10 +16,10 @@
 // Safety invariants:
 //   - Volatile RAM-only target modes; all 3 seats boot to RSEAT_MODE_STOCK.
 //   - Never writes to NVS/flash.
-//   - Never caches or transmits any 0x273 frame carrying a live momentary
-//     command (frunk, lock, powerOff, trunk, mirrorFold, remoteStart, horn).
+//   - A momentary command invalidates the previous TX template immediately.
+//     Keep the latest received frame for diagnostics only until a safe RX.
 //   - Never transmits in USB passive mode, OTA, administrative hold, or when
-//     stock 0x273 has been silent for > 1500 ms.
+//     no safe stock 0x273 has been received within 3 s.
 // ─────────────────────────────────────────────────────────────
 
 static portMUX_TYPE rearSeatHeatMux = portMUX_INITIALIZER_UNLOCKED;
@@ -173,8 +173,8 @@ static inline void rearSeatHeatObserveCanA(const struct can_frame &src) {
   rearSeatHeatState.stockRxCount++;
   rearSeatHeatState.lastStockMs = now;
   memcpy(rearSeatHeatState.stockRaw, src.data, REAR_SEAT_HEAT_DLC);
+  rearSeatHeatState.safeTemplateValid = isSafe;
   if (isSafe) {
-    rearSeatHeatState.safeTemplateValid = true;
     rearSeatHeatState.lastSafeTemplateMs = now;
     memcpy(rearSeatHeatState.safeTemplateRaw, src.data, REAR_SEAT_HEAT_DLC);
   }
@@ -212,8 +212,8 @@ static inline void rearSeatHeatObserveCanB(const twai_message_t &src) {
   rearSeatHeatState.stockRxCount++;
   rearSeatHeatState.lastStockMs = now;
   memcpy(rearSeatHeatState.stockRaw, src.data, REAR_SEAT_HEAT_DLC);
+  rearSeatHeatState.safeTemplateValid = isSafe;
   if (isSafe) {
-    rearSeatHeatState.safeTemplateValid = true;
     rearSeatHeatState.lastSafeTemplateMs = now;
     memcpy(rearSeatHeatState.safeTemplateRaw, src.data, REAR_SEAT_HEAT_DLC);
   }
@@ -366,7 +366,7 @@ static inline String rearSeatHeatStatusJson() {
                                       ? "PASSIVE"
                                       : (!overrideActive
                                              ? "STOCK"
-                                             : (stockFresh ? "ACTIVE" : "WAITING_0x273")));
+                                             : (stockFresh && s.safeTemplateValid ? "ACTIVE" : "WAITING_0x273")));
 
   String j;
   j.reserve(600);

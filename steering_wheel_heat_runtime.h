@@ -16,14 +16,26 @@
 // Safety invariants:
 //   - Volatile RAM-only target mode; defaults to SWHEAT_MODE_AUTO on boot.
 //   - Never writes to NVS/flash.
-//   - Never transmits in USB passive mode, OTA, administrative hold, or when
-//     stock 0x294 has been silent for > 1500 ms.
+//   - Never transmits in USB passive mode, OTA, or administrative hold.
+//   - Cached 0x294 and 0x7FF mux2 expire after 3 s and 5 s respectively.
+//   - AUTO can refresh an idle 0x3B3 only within one nominal stock cycle.
+//     Every new 0x3B3 supersedes it, including glovebox/trunk/alarm requests.
 //   - All physical CAN TX runs on the owning CAN task (canTaskMcp for CAN A,
 //     canTaskTwai for CAN B); HTTP/BLE calls only latch the mode + a single-shot
 //     immediate-send flag so Core 0 never contends with MCP2515 SPI.
 // ─────────────────────────────────────────────────────────────
 
 static portMUX_TYPE swHeatMux = portMUX_INITIALIZER_UNLOCKED;
+
+static constexpr uint32_t SWHEAT_AUTO_3B3_WINDOW_MS = 500u;
+
+struct SteeringHeatAutoRefresh {
+  bool valid;
+  bool busB;
+  uint32_t epoch;
+  uint32_t rxMs;
+  uint8_t stock[8];
+};
 
 struct SteeringWheelHeatState {
   uint8_t targetMode = SWHEAT_MODE_AUTO; // SteeringWheelHeatModePure (boot = AUTO)
@@ -59,14 +71,16 @@ struct SteeringWheelHeatState {
   bool gtwRearEn;
   uint32_t lastGtwMux2Ms;
   uint8_t gtwMux2Raw[8];
-  bool ctrl2Valid;
-  uint32_t lastCtrl2Ms;
-  uint8_t ctrl2Raw[8];
   uint32_t lastKeepaliveMs;
   uint32_t cfg7ffTxOk;
   uint32_t cfg7ffTxFail;
   uint32_t cfg3b3TxOk;
   uint32_t cfg3b3TxFail;
+  SteeringHeatAutoRefresh autoRefresh;
+  uint32_t auto3b3TxOk;
+  uint32_t vc343Ms;
+  uint32_t vc343Samples;
+  uint32_t vc343Nonzero;
 };
 
 static SteeringWheelHeatState swHeatState = {};
@@ -96,6 +110,13 @@ static inline bool steeringWheelHeatSetMode(uint8_t mode) {
   portENTER_CRITICAL(&swHeatMux);
   const uint8_t prev = swHeatState.targetMode;
   swHeatState.targetMode = mode;
+  if (prev != mode) {
+    swHeatState.autoRefresh.valid = false;
+    swHeatState.vc343Samples = swHeatState.vc343Nonzero = 0;
+    swHeatState.vc343Valid = swHeatState.vc243Valid = false;
+    swHeatState.vcIsReq = false;
+    swHeatState.vcStatus = 0;
+  }
   if (prev != mode || mode != SWHEAT_MODE_STOCK) {
     swHeatState.prevModeForImmediate = prev;
     swHeatState.immediatePending = true;
@@ -178,21 +199,140 @@ static inline void steeringWheelHeatTransmitCanB(
   portEXIT_CRITICAL(&swHeatMux);
 }
 
+// Both buses must invalidate the old idle frame on an action request, even
+// in STOCK mode. A subsequent mode change must wait for a new safe frame.
+static inline uint8_t steeringWheelHeatObserve294(const uint8_t data[8]) {
+  const uint32_t now = (uint32_t)millis();
+  const bool safe = steeringWheelHeatStockFrameSafePure(data);
+  portENTER_CRITICAL(&swHeatMux);
+  swHeatState.stockRxCount++;
+  swHeatState.stockValid = safe;
+  if (safe) {
+    swHeatState.lastStockMs = now;
+    memcpy(swHeatState.stockRaw, data, STEERING_WHEEL_HEAT_DLC);
+  }
+  const uint8_t mode = swHeatState.targetMode;
+  portEXIT_CRITICAL(&swHeatMux);
+  return mode;
+}
+
+// Both the live follow-up and the short AUTO refresh use the same bus
+// barrier and counters. Only the task owning the vehicle bus calls this.
+static inline void steeringWheelHeatSend3b3(bool busB, const uint8_t data[8],
+                                            uint32_t epoch, bool refresh) {
+  if (canUsbPassive() || canTxAdministrativeHold || otaInProgress) return;
+  bool ok = false;
+  if (busB) {
+    twai_message_t out = {};
+    out.identifier = STEERING_WHEEL_HEAT_CTRL2_CAN_ID;
+    out.data_length_code = 8u;
+    memcpy(out.data, data, 8u);
+    ok = canTxTwaiTransmitWithMask(&out, epoch, CAN_TX_FRESH_VH) == ESP_OK;
+  } else {
+    struct can_frame out = {};
+    out.can_id = STEERING_WHEEL_HEAT_CTRL2_CAN_ID;
+    out.can_dlc = 8u;
+    memcpy(out.data, data, 8u);
+    MCP2515::ERROR err = MCP2515::ERROR_FAIL;
+    ok = canTxMcpSend(&out, epoch, err, nullptr) && err == MCP2515::ERROR_OK;
+  }
+  portENTER_CRITICAL(&swHeatMux);
+  if (ok) {
+    swHeatState.cfg3b3TxOk++;
+    if (refresh) swHeatState.auto3b3TxOk++;
+    if (!busB) { mcpTxOk++; mcpTxFailConsecutive = 0; }
+  } else {
+    swHeatState.cfg3b3TxFail++;
+    if (!busB) { mcpTxFail++; if (mcpTxFailConsecutive < 255) mcpTxFailConsecutive++; }
+  }
+  portEXIT_CRITICAL(&swHeatMux);
+}
+
+static inline void steeringWheelHeatObserve3b3(bool busB, const uint8_t *data, uint8_t dlc) {
+  const uint32_t now = (uint32_t)millis();
+  const uint32_t epoch = canTxEpochSnapshot();
+  const bool allowed = epoch != 0u && !canUsbPassive() && !canTxAdministrativeHold && !otaInProgress;
+  uint8_t out[8];
+  portENTER_CRITICAL(&swHeatMux);
+  const uint8_t mode = swHeatState.targetMode;
+  const bool follow = allowed && steeringWheelHeatPrepare3b3FollowPure(mode, data, dlc, out);
+  // An action, a short frame or an already enabled stock request must also
+  // cancel the previous idle frame. Never fabricate a zero to end an action.
+  SteeringHeatAutoRefresh &r = swHeatState.autoRefresh;
+  r.valid = follow && mode == SWHEAT_MODE_AUTO;
+  if (r.valid) {
+    r.busB = busB;
+    r.epoch = epoch;
+    r.rxMs = now;
+    memcpy(r.stock, data, 8u);
+  }
+  portEXIT_CRITICAL(&swHeatMux);
+  if (follow) steeringWheelHeatSend3b3(busB, out, epoch, false);
+}
+
+// A hold between two ticks must also cancel any pending refresh.
+static inline bool steeringWheelHeatKeepaliveAllowed(bool due) {
+  if (!canUsbPassive() && !canTxAdministrativeHold && !otaInProgress) return due;
+  portENTER_CRITICAL(&swHeatMux);
+  swHeatState.autoRefresh.valid = false;
+  portEXIT_CRITICAL(&swHeatMux);
+  return false;
+}
+
+// Called last on the shared keepalive tick. Recheck age after earlier TX calls,
+// which may have blocked. A live follow in the tick's millisecond already counts.
+static inline void steeringWheelHeatService3b3(bool busB, uint32_t tickMs) {
+  const uint32_t now = (uint32_t)millis();
+  const bool held = canUsbPassive() || canTxAdministrativeHold || otaInProgress;
+  uint8_t out[8];
+  uint32_t epoch = 0;
+  portENTER_CRITICAL(&swHeatMux);
+  SteeringHeatAutoRefresh &r = swHeatState.autoRefresh;
+  if (r.valid) {
+    if (held || busB != r.busB || swHeatState.targetMode != SWHEAT_MODE_AUTO ||
+        (uint32_t)(now - r.rxMs) >= SWHEAT_AUTO_3B3_WINDOW_MS) {
+      r.valid = false;
+    } else if (tickMs != r.rxMs &&
+               steeringWheelHeatPrepare3b3FollowPure(swHeatState.targetMode, r.stock, 8u, out)) {
+      epoch = r.epoch;
+    }
+  }
+  portEXIT_CRITICAL(&swHeatMux);
+  if (epoch && epoch == canTxEpochSnapshot() && steeringWheelHeatGetMode() == SWHEAT_MODE_AUTO) {
+    steeringWheelHeatSend3b3(busB, out, epoch, true);
+  }
+}
+
+static inline void steeringWheelHeatObserve343(const uint8_t data[8]) {
+  bool req = false;
+  uint8_t dc = 127u;
+  vcRightDecode343SteerHeatPure(data, req, dc);
+  const uint32_t now = (uint32_t)millis();
+  portENTER_CRITICAL(&swHeatMux);
+  swHeatState.vc343Valid = true;
+  swHeatState.vc343Ms = now;
+  swHeatState.vcIsReq = req;
+  swHeatState.vcDcTgt = dc;
+  if (dc <= 100u) {
+    swHeatState.vc343Samples++;
+    if (dc > 0u) swHeatState.vc343Nonzero++;
+  }
+  portEXIT_CRITICAL(&swHeatMux);
+}
+
 // Observe 0x294 / 0x3B3 / 0x343 / 0x243 on CAN A (Standard Body+Chassis). Runs on canTaskMcp.
 static inline void steeringWheelHeatObserveCanA(const struct can_frame &src) {
   if (!activeProfileVehicleBusOnCanA()) return;
-  if ((src.can_id & 0xC0000000UL) != 0u || src.can_dlc != STEERING_WHEEL_HEAT_DLC) return;
+  if ((src.can_id & 0xC0000000UL) != 0u) return;
   const uint16_t id = (uint16_t)(src.can_id & 0x7FFu);
+  if (id == STEERING_WHEEL_HEAT_CTRL2_CAN_ID) {
+    steeringWheelHeatObserve3b3(false, src.data, src.can_dlc);
+    return;
+  }
+  if (src.can_dlc != STEERING_WHEEL_HEAT_DLC) return;
 
   if (id == VCRIGHT_STATUS_CAN_ID) {
-    bool req = false;
-    uint8_t dc = 127u;
-    vcRightDecode343SteerHeatPure(src.data, req, dc);
-    portENTER_CRITICAL(&swHeatMux);
-    swHeatState.vc343Valid = true;
-    swHeatState.vcIsReq = req;
-    swHeatState.vcDcTgt = dc;
-    portEXIT_CRITICAL(&swHeatMux);
+    steeringWheelHeatObserve343(src.data);
     return;
   }
   if (id == VCRIGHT_HVAC_STATUS_CAN_ID) {
@@ -205,44 +345,9 @@ static inline void steeringWheelHeatObserveCanA(const struct can_frame &src) {
     }
     return;
   }
-  if (id == STEERING_WHEEL_HEAT_CTRL2_CAN_ID) {
-    if ((src.data[0] & 0x03u) == 0u && (src.data[1] & 0x20u) == 0u) {
-      const uint32_t c2Now = (uint32_t)millis();
-      portENTER_CRITICAL(&swHeatMux);
-      swHeatState.ctrl2Valid = true;
-      swHeatState.lastCtrl2Ms = c2Now;
-      memcpy(swHeatState.ctrl2Raw, src.data, 8u);
-      portEXIT_CRITICAL(&swHeatMux);
-    }
-    if (canUsbPassive() || canTxAdministrativeHold || otaInProgress) return;
-    const uint8_t mode = steeringWheelHeatGetMode();
-    uint8_t outData[8] = {};
-    if (!steeringWheelHeatPrepare3b3FollowPure(mode, src.data, src.can_dlc, outData)) return;
-    struct can_frame out = {};
-    out.can_id = STEERING_WHEEL_HEAT_CTRL2_CAN_ID;
-    out.can_dlc = 8u;
-    memcpy(out.data, outData, 8u);
-    MCP2515::ERROR mcpErr = MCP2515::ERROR_FAIL;
-    const bool attempted = canTxMcpSend(&out, canTxEpochSnapshot(), mcpErr, nullptr);
-    const bool ok = attempted && (mcpErr == MCP2515::ERROR_OK);
-    portENTER_CRITICAL(&swHeatMux);
-    if (ok) { swHeatState.cfg3b3TxOk++; mcpTxOk++; mcpTxFailConsecutive = 0; }
-    else { swHeatState.cfg3b3TxFail++; mcpTxFail++; if (mcpTxFailConsecutive < 255) mcpTxFailConsecutive++; }
-    portEXIT_CRITICAL(&swHeatMux);
-    return;
-  }
   if (id != STEERING_WHEEL_HEAT_CAN_ID) return;
 
-  const uint32_t now = (uint32_t)millis();
-  uint8_t mode = SWHEAT_MODE_STOCK;
-  portENTER_CRITICAL(&swHeatMux);
-  swHeatState.stockValid = true;
-  swHeatState.stockRxCount++;
-  swHeatState.lastStockMs = now;
-  memcpy(swHeatState.stockRaw, src.data, STEERING_WHEEL_HEAT_DLC);
-  mode = swHeatState.targetMode;
-  portEXIT_CRITICAL(&swHeatMux);
-
+  const uint8_t mode = steeringWheelHeatObserve294(src.data);
   if (canUsbPassive()) return;
   uint8_t outData[8] = {};
   if (!steeringWheelHeatPrepareFollowFramePure(mode, src.data, src.can_dlc, outData)) {
@@ -255,18 +360,16 @@ static inline void steeringWheelHeatObserveCanA(const struct can_frame &src) {
 // Observe 0x294 / 0x3B3 / 0x343 / 0x243 on CAN B (Model YL Party+VH). Runs on canTaskTwai.
 static inline void steeringWheelHeatObserveCanB(const twai_message_t &src) {
   if (!activeProfileVehicleBusOnCanB()) return;
-  if (src.extd || src.rtr || src.data_length_code != STEERING_WHEEL_HEAT_DLC) return;
+  if (src.extd || src.rtr) return;
   const uint16_t id = (uint16_t)(src.identifier & 0x7FFu);
+  if (id == STEERING_WHEEL_HEAT_CTRL2_CAN_ID) {
+    steeringWheelHeatObserve3b3(true, src.data, src.data_length_code);
+    return;
+  }
+  if (src.data_length_code != STEERING_WHEEL_HEAT_DLC) return;
 
   if (id == VCRIGHT_STATUS_CAN_ID) {
-    bool req = false;
-    uint8_t dc = 127u;
-    vcRightDecode343SteerHeatPure(src.data, req, dc);
-    portENTER_CRITICAL(&swHeatMux);
-    swHeatState.vc343Valid = true;
-    swHeatState.vcIsReq = req;
-    swHeatState.vcDcTgt = dc;
-    portEXIT_CRITICAL(&swHeatMux);
+    steeringWheelHeatObserve343(src.data);
     return;
   }
   if (id == VCRIGHT_HVAC_STATUS_CAN_ID) {
@@ -279,42 +382,9 @@ static inline void steeringWheelHeatObserveCanB(const twai_message_t &src) {
     }
     return;
   }
-  if (id == STEERING_WHEEL_HEAT_CTRL2_CAN_ID) {
-    if ((src.data[0] & 0x03u) == 0u && (src.data[1] & 0x20u) == 0u) {
-      const uint32_t c2Now = (uint32_t)millis();
-      portENTER_CRITICAL(&swHeatMux);
-      swHeatState.ctrl2Valid = true;
-      swHeatState.lastCtrl2Ms = c2Now;
-      memcpy(swHeatState.ctrl2Raw, src.data, 8u);
-      portEXIT_CRITICAL(&swHeatMux);
-    }
-    if (canUsbPassive() || canTxAdministrativeHold || otaInProgress) return;
-    const uint8_t mode = steeringWheelHeatGetMode();
-    uint8_t outData[8] = {};
-    if (!steeringWheelHeatPrepare3b3FollowPure(mode, src.data, (uint8_t)src.data_length_code, outData)) return;
-    twai_message_t out = {};
-    out.identifier = STEERING_WHEEL_HEAT_CTRL2_CAN_ID;
-    out.data_length_code = 8u;
-    memcpy(out.data, outData, 8u);
-    const esp_err_t err = canTxTwaiTransmitWithMask(&out, canTxEpochSnapshot(), CAN_TX_FRESH_VH);
-    portENTER_CRITICAL(&swHeatMux);
-    if (err == ESP_OK) swHeatState.cfg3b3TxOk++;
-    else swHeatState.cfg3b3TxFail++;
-    portEXIT_CRITICAL(&swHeatMux);
-    return;
-  }
   if (id != STEERING_WHEEL_HEAT_CAN_ID) return;
 
-  const uint32_t now = (uint32_t)millis();
-  uint8_t mode = SWHEAT_MODE_STOCK;
-  portENTER_CRITICAL(&swHeatMux);
-  swHeatState.stockValid = true;
-  swHeatState.stockRxCount++;
-  swHeatState.lastStockMs = now;
-  memcpy(swHeatState.stockRaw, src.data, STEERING_WHEEL_HEAT_DLC);
-  mode = swHeatState.targetMode;
-  portEXIT_CRITICAL(&swHeatMux);
-
+  const uint8_t mode = steeringWheelHeatObserve294(src.data);
   if (canUsbPassive()) return;
   uint8_t outData[8] = {};
   if (!steeringWheelHeatPrepareFollowFramePure(
@@ -393,9 +463,9 @@ static inline void steeringWheelHeatServiceCanA(bool needRearEnable) {
   bool pending = false;
   uint8_t prevMode = SWHEAT_MODE_STOCK;
   uint8_t mode = SWHEAT_MODE_STOCK;
-  bool stockValid = false, gtwValid = false, ctrl2Valid = false;
-  uint32_t lastStockMs = 0u, lastGtwMs = 0u, lastCtrl2Ms = 0u;
-  uint8_t cachedStock[8] = {}, cachedGtw[8] = {}, cachedCtrl2[8] = {};
+  bool stockValid = false, gtwValid = false;
+  uint32_t lastStockMs = 0u, lastGtwMs = 0u;
+  uint8_t cachedStock[8] = {}, cachedGtw[8] = {};
   bool doKeepalive = false;
 
   portENTER_CRITICAL(&swHeatMux);
@@ -406,9 +476,6 @@ static inline void steeringWheelHeatServiceCanA(bool needRearEnable) {
   gtwValid = swHeatState.gtwMux2Valid;
   lastGtwMs = swHeatState.lastGtwMux2Ms;
   memcpy(cachedGtw, swHeatState.gtwMux2Raw, 8u);
-  ctrl2Valid = swHeatState.ctrl2Valid;
-  lastCtrl2Ms = swHeatState.lastCtrl2Ms;
-  memcpy(cachedCtrl2, swHeatState.ctrl2Raw, 8u);
   if (swHeatState.immediatePending) {
     pending = true;
     swHeatState.immediatePending = false;
@@ -436,7 +503,7 @@ static inline void steeringWheelHeatServiceCanA(bool needRearEnable) {
     }
   }
 
-  if (!doKeepalive || canUsbPassive() || canTxAdministrativeHold || otaInProgress) return;
+  if (!steeringWheelHeatKeepaliveAllowed(doKeepalive)) return;
   const uint32_t txEpoch = canTxEpochSnapshot();
 
   // 1) Keep 0x7FF mux2 heater enablement fresh every 200 ms while stock is alive
@@ -466,23 +533,7 @@ static inline void steeringWheelHeatServiceCanA(bool needRearEnable) {
     }
   }
 
-  // 3) Keep 0x3B3 bit33 fresh every 200 ms while steering wheel heat demands power
-  if (needSteer && ctrl2Valid &&
-      (uint32_t)(now - lastCtrl2Ms) <= STEERING_WHEEL_HEAT_STOCK_TIMEOUT_MS) {
-    uint8_t out3b3[8] = {};
-    if (steeringWheelHeatPrepare3b3FollowPure(mode, cachedCtrl2, 8u, out3b3)) {
-      struct can_frame f = {};
-      f.can_id = STEERING_WHEEL_HEAT_CTRL2_CAN_ID;
-      f.can_dlc = 8u;
-      memcpy(f.data, out3b3, 8u);
-      MCP2515::ERROR mcpErr = MCP2515::ERROR_FAIL;
-      const bool ok = canTxMcpSend(&f, txEpoch, mcpErr, nullptr) && mcpErr == MCP2515::ERROR_OK;
-      portENTER_CRITICAL(&swHeatMux);
-      if (ok) { swHeatState.cfg3b3TxOk++; mcpTxOk++; mcpTxFailConsecutive = 0; }
-      else { swHeatState.cfg3b3TxFail++; mcpTxFail++; if (mcpTxFailConsecutive < 255) mcpTxFailConsecutive++; }
-      portEXIT_CRITICAL(&swHeatMux);
-    }
-  }
+  if (mode == SWHEAT_MODE_AUTO) steeringWheelHeatService3b3(false, now);
 }
 
 // Service pending one-shot immediate TX + 200 ms periodic keepalive on CAN B.
@@ -492,9 +543,9 @@ static inline void steeringWheelHeatServiceCanB(bool needRearEnable) {
   bool pending = false;
   uint8_t prevMode = SWHEAT_MODE_STOCK;
   uint8_t mode = SWHEAT_MODE_STOCK;
-  bool stockValid = false, gtwValid = false, ctrl2Valid = false;
-  uint32_t lastStockMs = 0u, lastGtwMs = 0u, lastCtrl2Ms = 0u;
-  uint8_t cachedStock[8] = {}, cachedGtw[8] = {}, cachedCtrl2[8] = {};
+  bool stockValid = false, gtwValid = false;
+  uint32_t lastStockMs = 0u, lastGtwMs = 0u;
+  uint8_t cachedStock[8] = {}, cachedGtw[8] = {};
   bool doKeepalive = false;
 
   portENTER_CRITICAL(&swHeatMux);
@@ -505,9 +556,6 @@ static inline void steeringWheelHeatServiceCanB(bool needRearEnable) {
   gtwValid = swHeatState.gtwMux2Valid;
   lastGtwMs = swHeatState.lastGtwMux2Ms;
   memcpy(cachedGtw, swHeatState.gtwMux2Raw, 8u);
-  ctrl2Valid = swHeatState.ctrl2Valid;
-  lastCtrl2Ms = swHeatState.lastCtrl2Ms;
-  memcpy(cachedCtrl2, swHeatState.ctrl2Raw, 8u);
   if (swHeatState.immediatePending) {
     pending = true;
     swHeatState.immediatePending = false;
@@ -535,7 +583,7 @@ static inline void steeringWheelHeatServiceCanB(bool needRearEnable) {
     }
   }
 
-  if (!doKeepalive || canUsbPassive() || canTxAdministrativeHold || otaInProgress) return;
+  if (!steeringWheelHeatKeepaliveAllowed(doKeepalive)) return;
   const uint32_t txEpoch = canTxEpochSnapshot();
 
   if ((needSteer || needRearEnable) && gtwValid &&
@@ -562,21 +610,7 @@ static inline void steeringWheelHeatServiceCanB(bool needRearEnable) {
     }
   }
 
-  if (needSteer && ctrl2Valid &&
-      (uint32_t)(now - lastCtrl2Ms) <= STEERING_WHEEL_HEAT_STOCK_TIMEOUT_MS) {
-    uint8_t out3b3[8] = {};
-    if (steeringWheelHeatPrepare3b3FollowPure(mode, cachedCtrl2, 8u, out3b3)) {
-      twai_message_t f = {};
-      f.identifier = STEERING_WHEEL_HEAT_CTRL2_CAN_ID;
-      f.data_length_code = 8u;
-      memcpy(f.data, out3b3, 8u);
-      const esp_err_t err = canTxTwaiTransmitWithMask(&f, txEpoch, CAN_TX_FRESH_VH);
-      portENTER_CRITICAL(&swHeatMux);
-      if (err == ESP_OK) swHeatState.cfg3b3TxOk++;
-      else swHeatState.cfg3b3TxFail++;
-      portEXIT_CRITICAL(&swHeatMux);
-    }
-  }
+  if (mode == SWHEAT_MODE_AUTO) steeringWheelHeatService3b3(true, now);
 }
 
 static inline String steeringWheelHeatStatusJson() {
@@ -649,6 +683,10 @@ static inline String steeringWheelHeatStatusJson() {
   jw.u32("blocked", s.blockedCount);
   jw.u32("staleSkip", s.staleSkipCount);
   jw.boolean("vc343Valid", s.vc343Valid);
+  jw.u32("vc343AgeMs", s.vc343Valid ? (uint32_t)(now - s.vc343Ms) : 0xFFFFFFFFu);
+  jw.u32("vc343Samples", s.vc343Samples);
+  jw.u32("vc343Nonzero", s.vc343Nonzero);
+  jw.u32("auto3b3TxOk", s.auto3b3TxOk);
   jw.boolean("vcIsReq", s.vcIsReq);
   jw.u32("vcDcTgt", s.vc343Valid ? (uint32_t)s.vcDcTgt : 127u);
   jw.boolean("vc243Valid", s.vc243Valid);

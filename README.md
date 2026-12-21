@@ -9,14 +9,14 @@
 
 ## 固件下载
 
-本项目首发版 [v1.0.0](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.0) 适用于 **LilyGO T-2CAN 普通版 / Tesla-2CAN V2**（ESP32-S3、16 MB Flash、MCP2515）。T-2CAN-FD（MCP2518）和 3CAN 板不兼容。设备界面沿用上游版本号 `v3.30.3`。
+本项目最新版 [v1.0.1](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1) 适用于 **LilyGO T-2CAN 普通版 / Tesla-2CAN V2**（ESP32-S3、16 MB Flash、MCP2515）。T-2CAN-FD（MCP2518）和 3CAN 板不兼容。设备界面沿用上游版本号 `v3.30.3`。
 
 | 使用场景 | 直接下载 | 使用方式 |
 |---|---|---|
-| 新板首次安装或恢复 | [完整线刷包（16 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/tesla-2can-v2-fullflash-16MB.bin) | 通过 USB 从地址 `0x0` 写入整片镜像，会覆盖原有设置和配对记录。 |
-| 已安装本项目固件且分区兼容 | [网页 OTA 升级包（1.54 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/tesla-2can-v2-ota.bin) | 在设备网页的「固件更新」中上传 OTA 文件。请勿上传整片镜像。 |
+| 新板首次安装或恢复 | [完整线刷包（16 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | 通过 USB 从地址 `0x0` 写入整片镜像，会覆盖原有设置和配对记录。 |
+| 已安装本项目固件且分区兼容 | [网页 OTA 升级包（1.55 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | 在设备网页的「固件更新」中上传 OTA 文件。请勿上传整片镜像。 |
 
-下载后可用 [SHA-256 校验文件](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/SHA256SUMS.txt) 核对文件。首次安装请先断开车辆 CAN，完成台架检查后再按[快速上手](#硬件与快速上手)配置设备。
+下载后可用 [SHA-256 校验文件](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) 核对文件。首次安装请先断开车辆 CAN，完成台架检查后再按[快速上手](#硬件与快速上手)配置设备。
 
 ## 主要功能
 
@@ -31,12 +31,13 @@
    - **硬件兜底**：长按板载 `BOOT`（`GPIO0`）2 秒强制切回 Wi-Fi 模式。
 4. **方向盘加热（`0x294`）与后排三座加热（`0x273`）**
    - 基于公开 DBC 信号独立实现（`steering_wheel_heat_*.h` / `rear_seat_heat_*.h`），支持网页与 BLE 双端控制：
-     - **方向盘加热**：原厂 / 关 / 自动（`0xC3`，需配合空调温度）/ 1 档（`0xC5`）/ 2 档（`0xCD`）；
+     - **方向盘加热**：原厂 / 关 / 自动（`0xC3`，由车辆按需调节）/ 1 档（`0xC5`）/ 2 档（`0xCD`）；
      - **后排三座加热**：左 / 中 / 右独立 原厂 / 关 / 1 档 / 2 档 / 3 档，以及一键全开 3 档 / 全关 / 全原厂。
-   - **2021 款 Model 3 实车适配**：开启加热时按需联动改写 `0x7FF mux2`（`GTW_steeringHeaterEnabled` bit33 / `GTW_rearSeatHeaters` bit10）与 `0x3B3 bit33`（`UI_steeringWheelHeatReq`），并以 `200 ms`（5 Hz）周期保活，切回原厂或关闭即停止改写。
-   - **安全避让**：`0x273` 当帧携带锁车/解锁、前备箱、尾门、鸣笛、断电等 9 类瞬时动作位时自动跳过，绝不缓存或重放。
-   - **实测反馈**：实时解码 `0x343 VCRIGHT_status`（方向盘加热真实占空比 `0~100%`）与 `0x243 mux3`。
-   - **上电默认行为（重要）**：重启/断电后，方向盘加热默认开启 **「自动」** 模式（不写 NVS，需配合空调温度联动）；后排座椅加热默认 **「跟随原厂」**。超过 **3 秒**未收到对应原厂帧（`0x7FF mux2` 为 5 秒）自动停发，防止阻止车辆休眠。
+   - 方向盘加热档位（`0x294`）和加热使能（`0x7FF mux2`，方向盘 bit33、后排 bit10）按需每 `200 ms` 保活。
+   - `0x3B3` 同时携带手套箱请求（bit0）和方向盘加热请求（bit33）。手动档仅跟发。自动档收到符合条件的原车帧会立即跟发。缓存未满 500 ms 时，在共同的 200 ms 定时周期内按需依次提交 `0x7FF mux2`、`0x294`、`0x3B3`。同一毫秒已经跟发的 `0x3B3` 不再重复提交。收到手套箱、尾门、警报请求、长度异常帧或原车已使能帧就立即停用旧模板，等待下一条符合条件的原车帧。切换模式也会取消旧模板。
+   - `0x294` 遇到关尾门、车窗操作、闪灯或大灯脉冲请求时，`0x273` 遇到锁车、解锁、前备箱、尾门等瞬时动作时，加热逻辑跳过对应帧并立即停用旧模板。切换档位和切回原厂也要等到新的安全帧才能补发。
+   - **反馈**：`0x343` 是车辆报告的加热目标占空比，`0x243 mux3` 是档位状态。两者均不能直接测量温度。网页模式下的 `/api/steering-heat/status` 提供本次启动自动档定时补发成功数 `auto3b3TxOk`、距上条反馈的毫秒数 `vc343AgeMs`，以及当前模式下有效和非零目标占空比样本数 `vc343Samples`、`vc343Nonzero`。真正换档才清空样本，原始值大于 100 不参与计数。
+   - **上电默认行为（重要）**：重启/断电后，方向盘加热默认开启 **「自动」** 模式（不写 NVS），后排座椅加热默认 **「跟随原厂」**。根据[特斯拉 Model 3 手册](https://www.tesla.cn/ownersmanual/2017_2023_model3/zh_cn/GUID-4F3599A1-20D9-4A49-B4A0-5261F957C096.html)，原车自动加热取决于驾驶室温度。收不到原车更新时，`0x294` 和 `0x273` 的缓存有效期为 3 秒，`0x7FF mux2` 为 5 秒。
 
 ## 硬件与快速上手
 
