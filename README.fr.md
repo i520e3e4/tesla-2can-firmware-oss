@@ -14,7 +14,7 @@ La [version v1.0.1](https://github.com/szkeyang/tesla-2can-firmware-oss/releases
 | Usage | Téléchargement direct | Installation |
 |---|---|---|
 | Première installation ou restauration | [Image complète (16 Mio)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | Écrire par USB à l’adresse `0x0`. Les réglages et les appairages seront effacés. |
-| Mise à jour de ce firmware avec des partitions compatibles | [Image OTA (1,55 Mio)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | Charger uniquement le fichier OTA dans le panneau de mise à jour du tableau de bord. |
+| Mise à jour de ce firmware avec des partitions compatibles | [Image OTA (1,54 Mio)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | Charger uniquement le fichier OTA dans le panneau de mise à jour du tableau de bord. |
 
 Vérifiez le fichier avec les [sommes de contrôle SHA-256](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt). Pour la première installation, débranchez les bus CAN du véhicule et testez la carte sur banc.
 

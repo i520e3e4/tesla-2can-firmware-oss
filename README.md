@@ -14,7 +14,7 @@
 | 使用场景 | 直接下载 | 使用方式 |
 |---|---|---|
 | 新板首次安装或恢复 | [完整线刷包（16 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | 通过 USB 从地址 `0x0` 写入整片镜像，会覆盖原有设置和配对记录。 |
-| 已安装本项目固件且分区兼容 | [网页 OTA 升级包（1.55 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | 在设备网页的「固件更新」中上传 OTA 文件。请勿上传整片镜像。 |
+| 已安装本项目固件且分区兼容 | [网页 OTA 升级包（1.54 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | 在设备网页的「固件更新」中上传 OTA 文件。请勿上传整片镜像。 |
 
 下载后可用 [SHA-256 校验文件](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) 核对文件。首次安装请先断开车辆 CAN，完成台架检查后再按[快速上手](#硬件与快速上手)配置设备。
 

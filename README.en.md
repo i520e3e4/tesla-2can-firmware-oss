@@ -14,7 +14,7 @@ Open-source custom firmware (GPL-3.0) for **LilyGO T-2CAN / Tesla-2CAN V2 (ESP32
 | Use case | Direct download | Installation |
 |---|---|---|
 | First installation or recovery | [Full flash image (16 MiB)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | Write the image over USB at `0x0`. This overwrites existing settings and pairings. |
-| Updating this firmware with a compatible partition layout | [Web OTA image (1.55 MiB)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | Upload only the OTA file in the dashboard's firmware update panel. |
+| Updating this firmware with a compatible partition layout | [Web OTA image (1.54 MiB)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | Upload only the OTA file in the dashboard's firmware update panel. |
 
 Verify the download with [SHA-256 checksums](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt). For the first installation, disconnect the vehicle CAN buses and test on the bench.
 
