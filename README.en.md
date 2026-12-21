@@ -9,14 +9,14 @@ Open-source custom firmware (GPL-3.0) for **LilyGO T-2CAN / Tesla-2CAN V2 (ESP32
 
 ## Firmware downloads
 
-[Release v1.0.0](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.0) targets **LilyGO T-2CAN (standard) / Tesla-2CAN V2** with an ESP32-S3, 16 MB flash and MCP2515. T-2CAN-FD (MCP2518) and 3CAN boards are incompatible. The dashboard displays the upstream version `v3.30.3`.
+[Release v1.0.1](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1) targets **LilyGO T-2CAN (standard) / Tesla-2CAN V2** with an ESP32-S3, 16 MB flash and MCP2515. T-2CAN-FD (MCP2518) and 3CAN boards are incompatible. The dashboard displays the upstream version `v3.30.3`.
 
 | Use case | Direct download | Installation |
 |---|---|---|
-| First installation or recovery | [Full flash image (16 MiB)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/tesla-2can-v2-fullflash-16MB.bin) | Write the image over USB at `0x0`. This overwrites existing settings and pairings. |
-| Updating this firmware with a compatible partition layout | [Web OTA image (1.54 MiB)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/tesla-2can-v2-ota.bin) | Upload only the OTA file in the dashboard's firmware update panel. |
+| First installation or recovery | [Full flash image (16 MiB)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | Write the image over USB at `0x0`. This overwrites existing settings and pairings. |
+| Updating this firmware with a compatible partition layout | [Web OTA image (1.54 MiB)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | Upload only the OTA file in the dashboard's firmware update panel. |
 
-Verify the download with [SHA-256 checksums](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/SHA256SUMS.txt). For the first installation, disconnect the vehicle CAN buses and test on the bench.
+Verify the download with [SHA-256 checksums](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt). For the first installation, disconnect the vehicle CAN buses and test on the bench.
 
 ## Features
 
@@ -26,10 +26,11 @@ Verify the download with [SHA-256 checksums](https://github.com/szkeyang/tesla-2
 4. **Steering wheel (`0x294`) & rear seat (`0x273`) heating**
    - Steering wheel: `STOCK / OFF / AUTO (0xC3) / LOW (0xC5) / HIGH (0xCD)`.
    - Rear seats (L / C / R independently + All shortcuts): `STOCK / OFF / L1 / L2 / L3`.
-   - On-demand `0x7FF mux2` (`GTW_steeringHeaterEnabled` / `GTW_rearSeatHeaters`) and `0x3B3 bit33` linkage with `200 ms` (5 Hz) keepalive while actively requesting heat; stops immediately when returned to stock or after 3 s without stock frames (`5 s` for `0x7FF mux2`).
-   - Safety guard skips any `0x273` frame carrying momentary vehicle actions (frunk, lock, stop12v, mirrorFold, remoteStart, powerOff, trunk, horn, driveState).
-   - Live feedback from `0x343 VCRIGHT_status` duty cycle (`0–100%`) and `0x243 mux3`.
-   - **Boot default**: Steering wheel defaults to **AUTO** (volatile RAM only; requires HVAC climate active to command duty cycle); rear seats default to **STOCK**.
+   - The `200 ms` keepalive uses fresh stock frames for `0x294` (level, 3 s expiry) and `0x7FF mux2` (heater enable flags, 5 s expiry).
+   - `0x3B3` carries both the glovebox request (bit 0) and steering wheel heat request (bit 33). Manual levels only follow live frames. AUTO follows a qualifying frame immediately. While it is less than 500 ms old, each shared 200 ms tick submits eligible frames in the order `0x7FF mux2`, `0x294`, `0x3B3`. A live follow in the same millisecond skips the duplicate `0x3B3` refresh. A glovebox, trunk or alarm request, wrong frame length, an already enabled request or a mode change invalidates the previous template.
+   - Window, tailgate close and light flash requests on `0x294`, and momentary actions such as lock, unlock and trunk requests on `0x273`, invalidate the corresponding heater template. No follow-up, keepalive or mode change can reuse it before a fresh idle frame arrives.
+   - `0x343 VCRIGHT_status` reports target duty cycle (`0–100%`) and `0x243 mux3` reports heater level. Neither measures wheel temperature.
+   - The steering wheel defaults to **AUTO** on boot and the rear seats default to **STOCK**. The vehicle regulates automatic heat based on cabin temperature.
 
 ## Build & CI
 

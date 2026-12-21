@@ -26,6 +26,7 @@ jobs:
         run: |
           c++ -std=c++17 -Wall -Wextra -Werror -I. tests/test_can_usb_logger_pure.cpp -o /tmp/test_usb_v2 && /tmp/test_usb_v2
           c++ -std=c++17 -Wall -Wextra -Werror -I. tests/test_steering_wheel_heat_pure.cpp -o /tmp/test_swheat_v2 && /tmp/test_swheat_v2
+          c++ -std=c++17 -Wall -Wextra -Werror -I. -Itests/host_generated_header tests/test_cabin_heat_runtime.cpp -o /tmp/test_cabin_heat_runtime_v2 && /tmp/test_cabin_heat_runtime_v2
           c++ -std=c++17 -Wall -Wextra -Werror -I. tests/test_rear_seat_heat_pure.cpp -o /tmp/test_rseat_v2 && /tmp/test_rseat_v2
           python3 tests/test_maintenance_stop_host.py
           python3 tests/test_maintenance_ota_host.py

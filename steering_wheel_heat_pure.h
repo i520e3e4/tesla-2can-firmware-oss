@@ -107,8 +107,17 @@ static inline uint8_t steeringWheelHeatPatchByte1Pure(uint8_t stockByte1, uint8_
                    (bits & STEERING_WHEEL_HEAT_BYTE1_MASK));
 }
 
-// Freshness check: stop transmitting when > 1500 ms has elapsed since the last
-// stock 0x294 frame (prevents keeping the vehicle awake or synthesizing frames).
+// 0x294 also carries window and tailgate commands. Bits 0..1 are a flash
+// request, distinct from the glovebox request on 0x3B3.
+static inline bool steeringWheelHeatStockFrameSafePure(const uint8_t data[8]) {
+  if (!data) return false;
+  if (data[0] & 0x03u) return false; // UI_lightFlashRequest
+  if (data[1] & 0x10u) return false; // UI_headlightPulseRequest
+  if (data[6] & 0xF0u) return false; // UI_windowRequest / UI_closeTrunkRequest
+  return true;
+}
+
+// Stop transmitting after the last safe stock 0x294 frame expires.
 static inline bool steeringWheelHeatStockFreshPure(
     bool stockValid, uint32_t lastStockMs, uint32_t nowMs) {
   if (!stockValid) return false;
@@ -116,11 +125,11 @@ static inline bool steeringWheelHeatStockFreshPure(
 }
 
 // Follow-on-RX preparation: invoked immediately upon receiving a stock 0x294
-// frame on the Vehicle/Body bus. Returns true ONLY when targetMode is an active
-// override and the stock byte1 heat bits differ from the target bits.
+// frame on the Vehicle/Body bus. Only follow safe frames with differing heat bits.
 static inline bool steeringWheelHeatPrepareFollowFramePure(
     uint8_t targetMode, const uint8_t *stockData, uint8_t dlc, uint8_t outData[8]) {
   if (!stockData || !outData || dlc != STEERING_WHEEL_HEAT_DLC) return false;
+  if (!steeringWheelHeatStockFrameSafePure(stockData)) return false;
   if (targetMode == SWHEAT_MODE_STOCK || !steeringWheelHeatModeValidPure(targetMode)) {
     return false;
   }
@@ -132,7 +141,7 @@ static inline bool steeringWheelHeatPrepareFollowFramePure(
 }
 
 // Immediate single-shot preparation on user mode change: only allowed while a
-// stock 0x294 frame is fresh (<= 1500 ms). When transitioning from an active
+// safe stock 0x294 frame is fresh. When transitioning from an active
 // override back to STOCK, emits one restoration copy of the cached stock frame
 // so the heater responds immediately rather than waiting for the next stock cycle.
 static inline bool steeringWheelHeatPrepareImmediateFramePure(
@@ -142,6 +151,7 @@ static inline bool steeringWheelHeatPrepareImmediateFramePure(
   if (!cachedStockData || !outData) return false;
   if (!steeringWheelHeatModeValidPure(targetMode)) return false;
   if (!steeringWheelHeatStockFreshPure(stockValid, lastStockMs, nowMs)) return false;
+  if (!steeringWheelHeatStockFrameSafePure(cachedStockData)) return false;
 
   if (targetMode == SWHEAT_MODE_STOCK) {
     if (previousMode == SWHEAT_MODE_STOCK || !steeringWheelHeatModeValidPure(previousMode)) {

@@ -85,6 +85,22 @@ int main() {
   assert(!steeringWheelHeatPrepareImmediateFramePure(
       SWHEAT_MODE_STOCK, SWHEAT_MODE_STOCK, true, 1000u, 1200u, stockC1, out));
 
+  // Even a fresh template marked valid must never repeat an action on restore.
+  auto checkAction = [&](int byte, uint8_t mask) {
+    uint8_t frame[8];
+    memcpy(frame, stockC1, 8);
+    frame[byte] |= mask;
+    assert(!steeringWheelHeatPrepareFollowFramePure(SWHEAT_MODE_AUTO, frame, 8u, out));
+    assert(!steeringWheelHeatPrepareImmediateFramePure(
+        SWHEAT_MODE_HIGH, SWHEAT_MODE_LOW, true, 1000u, 1200u, frame, out));
+    assert(!steeringWheelHeatPrepareImmediateFramePure(
+        SWHEAT_MODE_HIGH, SWHEAT_MODE_STOCK, true, 1000u, 1200u, frame, out));
+  };
+  for (uint8_t flash = 1; flash <= 3; ++flash) checkAction(0, flash);
+  checkAction(1, 0x10); // headlight pulse
+  for (uint8_t window = 1; window <= 7; ++window) checkAction(6, window << 4);
+  checkAction(6, 0x80); // close trunk
+
   // 5. Mode string parser
   uint8_t parsed = 255u;
   assert(steeringWheelHeatParseModePure("0", parsed) && parsed == SWHEAT_MODE_STOCK);
