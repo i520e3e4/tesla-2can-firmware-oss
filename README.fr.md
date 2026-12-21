@@ -18,6 +18,10 @@ La [version v1.0.0](https://github.com/szkeyang/tesla-2can-firmware-oss/releases
 
 Vérifiez le fichier avec les [sommes de contrôle SHA-256](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.0/SHA256SUMS.txt). Pour la première installation, débranchez les bus CAN du véhicule et testez la carte sur banc.
 
+## Soutenir le projet
+
+Si ce projet vous est utile, vous pouvez soutenir bénévolement sa maintenance sur [Ko-fi](https://ko-fi.com/szkeyang). Ko-fi propose un soutien ponctuel ou mensuel.
+
 ## Licence et crédits
 
 Le firmware est distribué sous licence **GNU General Public License v3.0** ([LICENSE.txt](LICENSE.txt)). Les polices Geist et Geist Mono sont sous [SIL Open Font License 1.1](fonts/OFL.txt).

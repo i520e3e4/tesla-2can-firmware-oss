@@ -37,6 +37,10 @@ Published binaries are available from [GitHub Releases](https://github.com/szkey
 
 Pinned toolchain: `esp32:esp32@3.3.12` + `autowp/arduino-mcp2515#v1.3.1`. See [docs/2CAN_CUSTOM_NOTES.md](docs/2CAN_CUSTOM_NOTES.md) for pinout details.
 
+## Support
+
+If this project has been useful to you, you can optionally support its maintenance through [Ko-fi](https://ko-fi.com/szkeyang). Ko-fi offers one-time and monthly support.
+
 ## License & Credits
 
 The firmware is licensed under **GNU General Public License v3.0** ([LICENSE.txt](LICENSE.txt)). The Geist and Geist Mono fonts use the [SIL Open Font License 1.1](fonts/OFL.txt).

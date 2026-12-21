@@ -74,7 +74,10 @@
 
 ## 赞赏支持
 
-如果这个项目帮到了你，可以用微信扫码赞赏。
+如果这个项目帮到了你，欢迎自愿赞赏支持后续维护。
+
+- 🇨🇳 国内用户可以微信扫码赞赏。
+- 🌍 海外用户可以通过 [Ko-fi](https://ko-fi.com/szkeyang) 一次性支持，也可以选择按月支持。
 
 <img src="docs/support/wechat-reward-code.jpg" width="320" alt="微信赞赏码">
 
