@@ -91,7 +91,7 @@ select,input[type=password],input[type=text]{background:#12151c;color:var(--fg);
     <button class="btn" data-swh="3" onclick="sendCmd('SWHEAT=3')">1 档</button>
     <button class="btn" data-swh="4" onclick="sendCmd('SWHEAT=4')">2 档</button>
   </div>
-  <div class="note" id="swhNote">监听车身总线 0x294，断电重启默认开启「自动」（需开空调）；超 3 秒无原厂帧自动停发。</div>
+  <div class="note" id="swhNote">监听车身总线 0x294，仅方向盘「自动」档会在断电/重启后记住保持，首次上电及其他档位重启均恢复「跟随原厂」；超 3 秒无原厂帧自动停发。</div>
 </div>
 
 <div class="card">

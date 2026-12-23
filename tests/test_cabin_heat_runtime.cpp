@@ -15,9 +15,28 @@ void portEXIT_CRITICAL(portMUX_TYPE *) {}
 static uint32_t nowMs;
 uint32_t millis() { return nowMs; }
 static bool busB;
+static bool heatSupported = true;
 bool activeProfileVehicleBusOnCanA() { return !busB; }
 bool activeProfileVehicleBusOnCanB() { return busB; }
-bool activeProfileSteeringHeatSupported() { return true; }
+bool activeProfileSteeringHeatSupported() { return heatSupported; }
+
+#define SWHEAT_NVS_HOST_MOCK 1
+static bool mockNvsHasSaved = false;
+static uint8_t mockNvsSavedMode = SWHEAT_MODE_STOCK;
+static unsigned mockNvsWriteCount = 0;
+static bool steeringWheelHeatHostNvsLoad(bool &hasSaved, uint8_t &savedMode) {
+  hasSaved = mockNvsHasSaved;
+  savedMode = mockNvsSavedMode;
+  return true;
+}
+static bool steeringWheelHeatHostNvsSave(uint8_t mode) {
+  if (!mockNvsHasSaved || mockNvsSavedMode != mode) {
+    mockNvsHasSaved = true;
+    mockNvsSavedMode = mode;
+    ++mockNvsWriteCount;
+  }
+  return true;
+}
 static bool passive;
 bool canUsbPassive() { return passive; }
 bool canTxAdministrativeHold = false, otaInProgress = false;
@@ -103,13 +122,106 @@ static void service(uint32_t ms) {
   }
 }
 
-static void resetHeaters() {
+static void resetHeaters(uint8_t initialSteerMode = SWHEAT_MODE_AUTO) {
+  heatSupported = true;
+  mockNvsHasSaved = false;
+  mockNvsSavedMode = SWHEAT_MODE_STOCK;
+  mockNvsWriteCount = 0;
   swHeatState = {};
   rearSeatHeatState = {};
   ctrl2Tx = levelTx = configTx = rearTx = 0;
   passive = canTxAdministrativeHold = otaInProgress = false;
   epoch = 1;
   levelDelay = 0;
+  if (initialSteerMode != SWHEAT_MODE_STOCK) {
+    assert(steeringWheelHeatSetMode(initialSteerMode));
+    swHeatState.immediatePending = false;
+    swHeatState.prevModeForImmediate = initialSteerMode;
+  }
+}
+
+static void exerciseBootAndPersistence() {
+  // 1. Fresh boot (empty NVS): defaults to STOCK and never transmits on stock frames.
+  resetHeaters(SWHEAT_MODE_STOCK);
+  steeringWheelHeatLoadFromNvs();
+  assert(steeringWheelHeatGetMode() == SWHEAT_MODE_STOCK);
+  assert(mockNvsWriteCount == 0);
+  service(1000);
+  receive({0x3B3, 8, {0x80, 0x80, 0x05, 0x30, 0x80, 0, 0xA8, 0x81}});
+  receive({0x294, 8, {0x14, 0xC1, 0x40, 0, 0x40}});
+  receive({0x7FF, 8, {0x02, 0x53, 0x16, 0x2C, 0x8C, 0x4D, 0xA0, 0x90}});
+  service(1200);
+  assert(ctrl2Tx == 0 && levelTx == 0 && configTx == 0 && rearTx == 0);
+
+  // 2. Non-AUTO switches from STOCK do not write NVS and always reboot to STOCK.
+  for (uint8_t m : {SWHEAT_MODE_LOW, SWHEAT_MODE_HIGH, SWHEAT_MODE_OFF, SWHEAT_MODE_STOCK}) {
+    assert(steeringWheelHeatSetMode(m));
+    assert(steeringWheelHeatGetMode() == m);
+    assert(mockNvsWriteCount == 0);
+    swHeatState = {};
+    steeringWheelHeatLoadFromNvs();
+    assert(steeringWheelHeatGetMode() == SWHEAT_MODE_STOCK);
+  }
+
+  // 3. Entering AUTO writes NVS once; repeating AUTO does not rewrite; reboot restores AUTO.
+  assert(steeringWheelHeatSetMode(SWHEAT_MODE_AUTO));
+  assert(mockNvsWriteCount == 1u && mockNvsHasSaved && mockNvsSavedMode == SWHEAT_MODE_AUTO);
+  assert(steeringWheelHeatSetMode(SWHEAT_MODE_AUTO));
+  assert(mockNvsWriteCount == 1u);
+  swHeatState = {};
+  steeringWheelHeatLoadFromNvs();
+  assert(steeringWheelHeatGetMode() == SWHEAT_MODE_AUTO);
+
+  // 4. Leaving AUTO to ANY non-AUTO mode (OFF/LOW/HIGH/STOCK) clears AUTO memory to STOCK.
+  for (uint8_t leaveMode : {SWHEAT_MODE_OFF, SWHEAT_MODE_LOW, SWHEAT_MODE_HIGH, SWHEAT_MODE_STOCK}) {
+    assert(steeringWheelHeatSetMode(SWHEAT_MODE_AUTO));
+    const unsigned writesInAuto = mockNvsWriteCount;
+    assert(steeringWheelHeatSetMode(leaveMode));
+    assert(steeringWheelHeatGetMode() == leaveMode);
+    assert(mockNvsWriteCount == writesInAuto + 1u);
+    assert(mockNvsSavedMode == SWHEAT_MODE_STOCK);
+    // Simulate power cycle / reboot -> returns to STOCK (not AUTO, not manual level).
+    swHeatState = {};
+    steeringWheelHeatLoadFromNvs();
+    assert(steeringWheelHeatGetMode() == SWHEAT_MODE_STOCK);
+  }
+
+  // 5. Rear seat heating does NOT persist across reboot.
+  assert(rearSeatHeatSetZoneMode(RSEAT_ZONE_LEFT, RSEAT_MODE_L3));
+  rearSeatHeatState = {};
+  assert(rearSeatHeatGetTargets().left == RSEAT_MODE_STOCK);
+  assert(rearSeatHeatGetTargets().center == RSEAT_MODE_STOCK);
+  assert(rearSeatHeatGetTargets().right == RSEAT_MODE_STOCK);
+
+  // 6. Reboot restores AUTO and resumes transmitting without extra user input.
+  assert(steeringWheelHeatSetMode(SWHEAT_MODE_AUTO));
+  swHeatState = {};
+  ctrl2Tx = levelTx = configTx = 0;
+  steeringWheelHeatLoadFromNvs();
+  assert(steeringWheelHeatGetMode() == SWHEAT_MODE_AUTO);
+  service(2000);
+  receive({0x3B3, 8, {0x80, 0x80, 0x05, 0x30, 0x80, 0, 0xA8, 0x81}});
+  receive({0x294, 8, {0x14, 0xC1, 0x40, 0, 0x40}});
+  receive({0x7FF, 8, {0x02, 0x53, 0x16, 0x2C, 0x8C, 0x4D, 0xA0, 0x90}});
+  assert(ctrl2Tx == 1 && levelTx == 1 && configTx == 1);
+
+  // 7. Corrupt / non-AUTO NVS value or unsupported topology fails closed to STOCK on boot.
+  const uint8_t badModes[] = {SWHEAT_MODE_OFF, SWHEAT_MODE_LOW, SWHEAT_MODE_HIGH, 99u};
+  for (uint8_t bad : badModes) {
+    mockNvsHasSaved = true;
+    mockNvsSavedMode = bad;
+    swHeatState = {};
+    steeringWheelHeatLoadFromNvs();
+    assert(steeringWheelHeatGetMode() == SWHEAT_MODE_STOCK);
+  }
+
+  mockNvsHasSaved = true;
+  mockNvsSavedMode = SWHEAT_MODE_AUTO;
+  heatSupported = false;
+  swHeatState = {};
+  steeringWheelHeatLoadFromNvs();
+  assert(steeringWheelHeatGetMode() == SWHEAT_MODE_STOCK);
+  heatSupported = true;
 }
 
 static bool exerciseRequest(uint8_t byte, uint8_t mask) {
@@ -385,6 +497,7 @@ int main() {
   bool ok = true;
   for (bool b : {false, true}) {
     busB = b;
+    exerciseBootAndPersistence();
     resetHeaters();
     service(1000);
     receive({0x1F9, 8, {}}); // four individual door requests belong to VCSEC

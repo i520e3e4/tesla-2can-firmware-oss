@@ -170,6 +170,23 @@ int main() {
   uint8_t vcSt = 0u;
   assert(vcRightDecode243SteerHeatPure(real243m3, vcSt) && vcSt == 3u);
 
+  // 10. Boot mode resolution & persist value (AUTO-only memory)
+  assert(steeringWheelHeatPersistValuePure(SWHEAT_MODE_STOCK) == SWHEAT_MODE_STOCK);
+  assert(steeringWheelHeatPersistValuePure(SWHEAT_MODE_OFF) == SWHEAT_MODE_STOCK);
+  assert(steeringWheelHeatPersistValuePure(SWHEAT_MODE_AUTO) == SWHEAT_MODE_AUTO);
+  assert(steeringWheelHeatPersistValuePure(SWHEAT_MODE_LOW) == SWHEAT_MODE_STOCK);
+  assert(steeringWheelHeatPersistValuePure(SWHEAT_MODE_HIGH) == SWHEAT_MODE_STOCK);
+
+  assert(steeringWheelHeatResolveBootModePure(false, SWHEAT_MODE_AUTO, true) == SWHEAT_MODE_STOCK);
+  assert(steeringWheelHeatResolveBootModePure(true, SWHEAT_MODE_STOCK, true) == SWHEAT_MODE_STOCK);
+  assert(steeringWheelHeatResolveBootModePure(true, SWHEAT_MODE_OFF, true) == SWHEAT_MODE_STOCK);
+  assert(steeringWheelHeatResolveBootModePure(true, SWHEAT_MODE_AUTO, true) == SWHEAT_MODE_AUTO);
+  assert(steeringWheelHeatResolveBootModePure(true, SWHEAT_MODE_LOW, true) == SWHEAT_MODE_STOCK);
+  assert(steeringWheelHeatResolveBootModePure(true, SWHEAT_MODE_HIGH, true) == SWHEAT_MODE_STOCK);
+  assert(steeringWheelHeatResolveBootModePure(true, 99u, true) == SWHEAT_MODE_STOCK);
+  assert(steeringWheelHeatResolveBootModePure(true, SWHEAT_MODE_AUTO, false) == SWHEAT_MODE_STOCK);
+  assert(steeringWheelHeatResolveBootModePure(true, SWHEAT_MODE_HIGH, false) == SWHEAT_MODE_STOCK);
+
   printf("PASS steering_wheel_heat_pure (0x294)\n");
   return 0;
 }

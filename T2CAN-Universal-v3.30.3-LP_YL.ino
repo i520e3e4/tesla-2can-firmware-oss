@@ -223,6 +223,7 @@ void setup() {
   r79CfgLoad();
   s3xyAutoLoadConfig();
   preheatMenuLoad();
+  steeringWheelHeatLoadFromNvs();
   nvsSchemaFinalize();
   canBusOffPersistenceLoad();
   if (labMenuEnabled) {

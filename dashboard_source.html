@@ -867,7 +867,7 @@ body.t2-2027 .panel{scroll-padding-bottom:calc(100px + env(safe-area-inset-botto
 <div class="r"><span class="rk2">最近补发 0x273</span><span class="labRaw" id="rshLastTxRaw">—</span></div>
 </div>
 </section>
-<div class="softNote">方向盘仅改写 0x294 d[1] bit1..3；后排仅改写 0x273 的后排加热位，且若原厂 0x273 当帧携带锁车/前备箱/尾门/鸣笛/断电等瞬时指令会自动跳过不重放。重启或断电后方向盘默认开启「自动」，后排默认恢复「跟随原厂」。</div>
+<div class="softNote">方向盘仅改写 0x294 d[1] bit1..3，仅「自动」档会自动记忆并在重启或断电后保持，首次上电及其他档位重启均恢复「跟随原厂」；后排仅改写 0x273 的后排加热位，携带锁车/前备箱/尾门/鸣笛/断电等瞬时指令时自动跳过，重启后默认恢复「跟随原厂」。</div>
 </div></section>
 
 <section class="panel" id="panelPedalMap"><div class="panelin"><div class="paneltop"><button aria-label="返回" class="backbtn"><svg aria-hidden="true" class="backIcon" viewbox="0 0 24 24"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg></button><div class="paneltitle">设置</div></div><div class="panelHero">加速响应</div><div class="panelSub">选择本次驾驶的加速响应。车辆进入 P 挡或控制器重启后，此设置会清除。</div>

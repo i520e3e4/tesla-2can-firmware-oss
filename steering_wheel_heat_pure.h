@@ -53,6 +53,23 @@ static inline bool steeringWheelHeatModeValidPure(uint8_t mode) {
   return mode <= (uint8_t)SWHEAT_MODE_HIGH;
 }
 
+// Only AUTO is remembered across reboots; all other modes revert to STOCK.
+static inline uint8_t steeringWheelHeatPersistValuePure(uint8_t mode) {
+  return (mode == SWHEAT_MODE_AUTO) ? (uint8_t)SWHEAT_MODE_AUTO
+                                    : (uint8_t)SWHEAT_MODE_STOCK;
+}
+
+// Resolve boot target mode from persisted NVS state:
+// - First boot (no saved key), non-AUTO value, or unsupported bus topology -> STOCK.
+// - Saved AUTO on a supported topology -> restore AUTO.
+static inline uint8_t steeringWheelHeatResolveBootModePure(
+    bool hasSaved, uint8_t savedMode, bool supported) {
+  if (!supported || !hasSaved || savedMode != SWHEAT_MODE_AUTO) {
+    return SWHEAT_MODE_STOCK;
+  }
+  return SWHEAT_MODE_AUTO;
+}
+
 static inline const char *steeringWheelHeatModeNamePure(uint8_t mode) {
   switch (mode) {
     case SWHEAT_MODE_STOCK: return "STOCK";

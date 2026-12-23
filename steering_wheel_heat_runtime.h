@@ -14,8 +14,10 @@
 //   - PARTY_CHASSIS / Model S -> unsupported (never transmits)
 //
 // Safety invariants:
-//   - Volatile RAM-only target mode; defaults to SWHEAT_MODE_AUTO on boot.
-//   - Never writes to NVS/flash.
+//   - Only SWHEAT_MODE_AUTO is persisted in NVS ("features" / "swHeatMode");
+//     first boot and all non-AUTO modes boot to SWHEAT_MODE_STOCK.
+//   - Cleared on factory reset and keep-BLE reset; only writes NVS when
+//     entering or leaving SWHEAT_MODE_AUTO.
 //   - Never transmits in USB passive mode, OTA, or administrative hold.
 //   - Cached 0x294 and 0x7FF mux2 expire after 3 s and 5 s respectively.
 //   - AUTO can refresh an idle 0x3B3 only within one nominal stock cycle.
@@ -28,6 +30,8 @@
 static portMUX_TYPE swHeatMux = portMUX_INITIALIZER_UNLOCKED;
 
 static constexpr uint32_t SWHEAT_AUTO_3B3_WINDOW_MS = 500u;
+static constexpr const char *SWHEAT_NVS_NS = "features";
+static constexpr const char *SWHEAT_NVS_KEY_MODE = "swHeatMode";
 
 struct SteeringHeatAutoRefresh {
   bool valid;
@@ -38,8 +42,8 @@ struct SteeringHeatAutoRefresh {
 };
 
 struct SteeringWheelHeatState {
-  uint8_t targetMode = SWHEAT_MODE_AUTO; // SteeringWheelHeatModePure (boot = AUTO)
-  uint8_t prevModeForImmediate = SWHEAT_MODE_AUTO; // previous mode for one-shot immediate TX
+  uint8_t targetMode = SWHEAT_MODE_STOCK; // SteeringWheelHeatModePure (first boot = STOCK)
+  uint8_t prevModeForImmediate = SWHEAT_MODE_STOCK; // previous mode for one-shot immediate TX
   bool immediatePending;         // serviced on the owning CAN task
 
   bool stockValid;
@@ -98,6 +102,59 @@ static inline uint8_t steeringWheelHeatGetMode() {
   return mode;
 }
 
+static inline bool steeringWheelHeatNvsLoadRaw(bool &hasSaved, uint8_t &savedMode) {
+  hasSaved = false;
+  savedMode = SWHEAT_MODE_STOCK;
+#if defined(SWHEAT_NVS_HOST_MOCK)
+  return steeringWheelHeatHostNvsLoad(hasSaved, savedMode);
+#elif defined(ESP_PLATFORM) || defined(ARDUINO_ARCH_ESP32)
+  Preferences prefs;
+  if (!prefs.begin(SWHEAT_NVS_NS, true)) return false;
+  if (prefs.isKey(SWHEAT_NVS_KEY_MODE)) {
+    savedMode = prefs.getUChar(SWHEAT_NVS_KEY_MODE, SWHEAT_MODE_STOCK);
+    hasSaved = true;
+  }
+  prefs.end();
+  return true;
+#else
+  return false;
+#endif
+}
+
+static inline bool steeringWheelHeatNvsSaveRaw(uint8_t mode) {
+#if defined(SWHEAT_NVS_HOST_MOCK)
+  return steeringWheelHeatHostNvsSave(mode);
+#elif defined(ESP_PLATFORM) || defined(ARDUINO_ARCH_ESP32)
+  Preferences prefs;
+  if (!prefs.begin(SWHEAT_NVS_NS, false)) return false;
+  bool ok = true;
+  if (!prefs.isKey(SWHEAT_NVS_KEY_MODE) ||
+      prefs.getUChar(SWHEAT_NVS_KEY_MODE, 0xFFu) != mode) {
+    ok = prefs.putUChar(SWHEAT_NVS_KEY_MODE, mode) == sizeof(uint8_t);
+  }
+  prefs.end();
+  return ok;
+#else
+  (void)mode;
+  return false;
+#endif
+}
+
+// Called once during setup() after vehicleProfileLoadFromNvs() and before CAN tasks start.
+static inline void steeringWheelHeatLoadFromNvs() {
+  bool hasSaved = false;
+  uint8_t savedMode = SWHEAT_MODE_STOCK;
+  (void)steeringWheelHeatNvsLoadRaw(hasSaved, savedMode);
+  const uint8_t resolved = steeringWheelHeatResolveBootModePure(
+      hasSaved, savedMode, activeProfileSteeringHeatSupported());
+  portENTER_CRITICAL(&swHeatMux);
+  swHeatState.targetMode = resolved;
+  swHeatState.prevModeForImmediate = resolved;
+  swHeatState.immediatePending = false;
+  swHeatState.autoRefresh.valid = false;
+  portEXIT_CRITICAL(&swHeatMux);
+}
+
 // Called from Web API or BLE task (Core 0). Never touches CAN hardware directly.
 static inline bool steeringWheelHeatSetMode(uint8_t mode) {
   if (!steeringWheelHeatModeValidPure(mode)) return false;
@@ -122,6 +179,11 @@ static inline bool steeringWheelHeatSetMode(uint8_t mode) {
     swHeatState.immediatePending = true;
   }
   portEXIT_CRITICAL(&swHeatMux);
+  const uint8_t persistPrev = steeringWheelHeatPersistValuePure(prev);
+  const uint8_t persistNext = steeringWheelHeatPersistValuePure(mode);
+  if (persistPrev != persistNext && !otaInProgress) {
+    (void)steeringWheelHeatNvsSaveRaw(persistNext);
+  }
   return true;
 }
 

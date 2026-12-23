@@ -7,16 +7,27 @@
 >
 > 🔐 **默认密码提醒**：设备默认 Wi-Fi 密码与纯蓝牙鉴权口令均为 `12345678`。**首次使用后请务必在网页端修改 Wi-Fi 密码**（修改后蓝牙鉴权口令会自动同步）。
 
-## 固件下载
+## 固件下载与版本对比
 
-本项目最新版 [v1.0.1](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1) 适用于 **LilyGO T-2CAN 普通版 / Tesla-2CAN V2**（ESP32-S3、16 MB Flash、MCP2515）。T-2CAN-FD（MCP2518）和 3CAN 板不兼容。设备界面沿用上游版本号 `v3.30.3`。
+以下两个正式版均适用于 **LilyGO T-2CAN 普通版 / Tesla-2CAN V2**（ESP32-S3、16 MB Flash、MCP2515），且均包含 R3 手套箱防连响与车身动作避让修复。T-2CAN-FD（MCP2518）和 3CAN 板不兼容。设备界面沿用上游版本号 `v3.30.3`。
 
-| 使用场景 | 直接下载 | 使用方式 |
-|---|---|---|
-| 新板首次安装或恢复 | [完整线刷包（16 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | 通过 USB 从地址 `0x0` 写入整片镜像，会覆盖原有设置和配对记录。 |
-| 已安装本项目固件且分区兼容 | [网页 OTA 升级包（1.54 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | 在设备网页的「固件更新」中上传 OTA 文件。请勿上传整片镜像。 |
+### 两个版本的区别
 
-下载后可用 [SHA-256 校验文件](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) 核对文件。首次安装请先断开车辆 CAN，完成台架检查后再按[快速上手](#硬件与快速上手)配置设备。
+| 版本 | 上电默认行为 | 断电/重启记忆 | 适用人群 |
+|---|---|---|---|
+| **[v1.0.2（最新推荐）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | 首次上电默认 **「跟随原厂」** | **仅记忆方向盘「自动」档**；开启自动后重启保持自动，切回原厂 / 关 / 1 档 / 2 档则重启恢复原厂（后排始终重启回原厂） | 日常使用首选：不想刚装上就自动干预，需要时开一次「自动」即可长期保持，手动高档不怕忘关 |
+| **[v1.0.1（默认自动版）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1)** | 每次上电固定默认 **「自动」** | **不写 NVS、不记忆**；无论之前切到什么档位，断电/重启后方向盘一律恢复「自动」（后排默认原厂） | 希望完全免配置、每次通电都固定自动开启方向盘加热的用户 |
+
+### 直接下载
+
+| 版本 | 完整线刷包（16 MiB，新板首次安装 / 恢复） | 网页 OTA 升级包（1.54 MiB，分区兼容升级） | SHA-256 校验 |
+|---|---|---|---|
+| **v1.0.2（最新）** | [v1.0.2 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
+| **v1.0.1** | [v1.0.1 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.1 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | [v1.0.1 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) |
+
+- **完整线刷包**：通过 USB 从地址 `0x0` 写入整片镜像，会覆盖原有设置和配对记录。
+- **网页 OTA 包**：在设备网页的「固件更新」中上传，保留现有 Wi-Fi、车型和蓝牙配置（`v1.0.1` 与 `v1.0.2` 分区兼容，可互刷 OTA；请勿在网页上传 16 MiB 整片镜像）。
+- 首次安装请先断开车辆 CAN，核对 SHA-256 并完成台架检查后再按[快速上手](#硬件与快速上手)配置设备。
 
 ## 主要功能
 
@@ -37,7 +48,7 @@
    - `0x3B3` 同时携带手套箱请求（bit0）和方向盘加热请求（bit33）。手动档仅跟发。自动档收到符合条件的原车帧会立即跟发。缓存未满 500 ms 时，在共同的 200 ms 定时周期内按需依次提交 `0x7FF mux2`、`0x294`、`0x3B3`。同一毫秒已经跟发的 `0x3B3` 不再重复提交。收到手套箱、尾门、警报请求、长度异常帧或原车已使能帧就立即停用旧模板，等待下一条符合条件的原车帧。切换模式也会取消旧模板。
    - `0x294` 遇到关尾门、车窗操作、闪灯或大灯脉冲请求时，`0x273` 遇到锁车、解锁、前备箱、尾门等瞬时动作时，加热逻辑跳过对应帧并立即停用旧模板。切换档位和切回原厂也要等到新的安全帧才能补发。
    - **反馈**：`0x343` 是车辆报告的加热目标占空比，`0x243 mux3` 是档位状态。两者均不能直接测量温度。网页模式下的 `/api/steering-heat/status` 提供本次启动自动档定时补发成功数 `auto3b3TxOk`、距上条反馈的毫秒数 `vc343AgeMs`，以及当前模式下有效和非零目标占空比样本数 `vc343Samples`、`vc343Nonzero`。真正换档才清空样本，原始值大于 100 不参与计数。
-   - **上电默认行为（重要）**：重启/断电后，方向盘加热默认开启 **「自动」** 模式（不写 NVS），后排座椅加热默认 **「跟随原厂」**。根据[特斯拉 Model 3 手册](https://www.tesla.cn/ownersmanual/2017_2023_model3/zh_cn/GUID-4F3599A1-20D9-4A49-B4A0-5261F957C096.html)，原车自动加热取决于驾驶室温度。收不到原车更新时，`0x294` 和 `0x273` 的缓存有效期为 3 秒，`0x7FF mux2` 为 5 秒。
+   - **上电与记忆行为（重要）**：首次上电（或恢复出厂/重置 NVS 后），方向盘与后排座椅加热均默认 **「跟随原厂」**。之后仅方向盘 **「自动」** 档会写入 NVS（`features/swHeatMode`）并在断电/重启后保持，切换为原厂 / 关 / 1 档 / 2 档时重启均恢复 **「跟随原厂」**（仅进出自动档时写一次 NVS）；后排座椅加热不写 NVS，重启后仍默认「跟随原厂」。根据[特斯拉 Model 3 手册](https://www.tesla.cn/ownersmanual/2017_2023_model3/zh_cn/GUID-4F3599A1-20D9-4A49-B4A0-5261F957C096.html)，原车自动加热取决于驾驶室温度。收不到原车更新时，`0x294` 和 `0x273` 的缓存有效期为 3 秒，`0x7FF mux2` 为 5 秒。
 
 ## 硬件与快速上手
 
