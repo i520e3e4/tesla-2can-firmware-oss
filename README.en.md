@@ -1,6 +1,6 @@
 # tesla-2can-firmware
 
-Open-source custom firmware (GPL-3.0) for **LilyGO T-2CAN / Tesla-2CAN V2 (ESP32-S3 dual-CAN)**. Built on top of [t2can-universal-unlock](https://github.com/06066060606060/t2can-universal-unlock) (v3.30.3) and [baicyber/t2can-no-reboot](https://github.com/baicyber/t2can-no-reboot), adding **steering wheel heating (`0x294`)** and **rear seat heating (`0x273`)** with live controller feedback, read-only BMS diagnostics, and an exclusive Wi-Fi / BLE control mode.
+Open-source custom firmware (GPL-3.0) for **LilyGO T-2CAN / Tesla-2CAN V2 (ESP32-S3 dual-CAN)**. Built on top of [t2can-universal-unlock](https://github.com/06066060606060/t2can-universal-unlock) (v3.30.3) and [baicyber/t2can-no-reboot](https://github.com/baicyber/t2can-no-reboot), adding **steering wheel heating** and **rear seat heating**, read-only BMS diagnostics, and an exclusive Wi-Fi / BLE control mode.
 
 > ⚠️ **Disclaimer**
 > For bench testing, code review, and educational/research use only. This firmware transmits frames directly onto vehicle CAN buses. **Do not use on public roads or where personal injury or property damage could occur.** You are solely responsible for wiring, configuration, testing, and regulatory compliance.
@@ -34,14 +34,11 @@ Both releases target **LilyGO T-2CAN (standard) / Tesla-2CAN V2** with an ESP32-
 1. **No-reboot `0x331` replay (`tlssc_replay.h`)** — Caches the last patched `0x331` payload and replays it on wake/boot (plus low-latency echo). See [NO_REBOOT.md](NO_REBOOT.md).
 2. **Read-only BMS health monitor (`bms_monitor.h` + `/bms`)** — Passive decoding of `0x132 / 0x292 / 0x332 / 0x352 / 0x392 / 0x3D2` (full/BOL kWh, SOC, cell delta, min/max cell voltage & temps).
 3. **Exclusive Wi-Fi / BLE mode (`ble_radio_mode.h` + [web/T2CAN-BLE-Bluefy.html](web/T2CAN-BLE-Bluefy.html))** — Low-power BLE-only mode with 128-bit random nonce + SHA-256 challenge-response authentication (no plaintext password over the air; hold `BOOT` / `GPIO0` for 2 s to force Wi-Fi recovery).
-4. **Steering wheel (`0x294`) & rear seat (`0x273`) heating**
-   - Steering wheel: `STOCK / OFF / AUTO (0xC3) / LOW (0xC5) / HIGH (0xCD)`.
+4. **Steering wheel & rear seat heating**
+   - Steering wheel: `STOCK / OFF / AUTO / LOW / HIGH` (Web & BLE control).
    - Rear seats (L / C / R independently + All shortcuts): `STOCK / OFF / L1 / L2 / L3`.
-   - The `200 ms` keepalive uses fresh stock frames for `0x294` (level, 3 s expiry) and `0x7FF mux2` (heater enable flags, 5 s expiry).
-   - `0x3B3` carries both the glovebox request (bit 0) and steering wheel heat request (bit 33). Manual levels only follow live frames. AUTO follows a qualifying frame immediately. While it is less than 500 ms old, each shared 200 ms tick submits eligible frames in the order `0x7FF mux2`, `0x294`, `0x3B3`. A live follow in the same millisecond skips the duplicate `0x3B3` refresh. A glovebox, trunk or alarm request, wrong frame length, an already enabled request or a mode change invalidates the previous template.
-   - Window, tailgate close and light flash requests on `0x294`, and momentary actions such as lock, unlock and trunk requests on `0x273`, invalidate the corresponding heater template. No follow-up, keepalive or mode change can reuse it before a fresh idle frame arrives.
-   - `0x343 VCRIGHT_status` reports target duty cycle (`0–100%`) and `0x243 mux3` reports heater level. Neither measures wheel temperature.
-   - On first boot (or after factory / NVS reset), both steering wheel and rear seat heating default to **STOCK**. Only steering wheel **AUTO** is persisted in NVS (`features/swHeatMode`, written only when entering or leaving AUTO) and restored after reboot; all other steering wheel modes (`STOCK / OFF / LOW / HIGH`) and rear seats revert to **STOCK** on reboot. The vehicle regulates automatic heat based on cabin temperature.
+   - **Body-action protection**: Automatically yields to live vehicle actions such as glovebox, windows, trunks, door locks, and light commands.
+   - **Power-on & memory**: On first boot (or after factory / NVS reset), both steering wheel and rear seat heating default to **STOCK**. Only steering wheel **AUTO** is persisted in NVS and restored after reboot; all other steering wheel modes (`STOCK / OFF / LOW / HIGH`) and rear seats revert to **STOCK** on reboot. The vehicle regulates automatic heat based on cabin temperature.
 
 ## Build & CI
 
@@ -60,7 +57,7 @@ The firmware is licensed under **GNU General Public License v3.0** ([LICENSE.txt
 - Upstream base: [06066060606060/t2can-universal-unlock](https://github.com/06066060606060/t2can-universal-unlock)
 - No-reboot `0x331` replay base: [baicyber/t2can-no-reboot](https://github.com/baicyber/t2can-no-reboot)
 - CAN signal reference: [talas9/tesla-can-signal-db](https://github.com/talas9/tesla-can-signal-db) (MIT)
-- `0x7FF mux2` config bit reference: [fengbihe/P4-CAN-nowifi](https://github.com/fengbihe/P4-CAN-nowifi) (GPL-3.0)
+- Heating config reference: [fengbihe/P4-CAN-nowifi](https://github.com/fengbihe/P4-CAN-nowifi) (GPL-3.0)
 
 ---
 

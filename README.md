@@ -1,6 +1,6 @@
 # tesla-2can-firmware
 
-面向 **LilyGO T-2CAN / Tesla-2CAN V2（ESP32-S3 双路 CAN）** 的定制开源固件（GPL-3.0）。基于 [t2can-universal-unlock](https://github.com/06066060606060/t2can-universal-unlock)（v3.30.3）与 [baicyber/t2can-no-reboot](https://github.com/baicyber/t2can-no-reboot) 扩展，在原有免重启、BMS 只读监控、Wi-Fi/纯蓝牙互斥模式基础上，新增**方向盘加热（`0x294`）**与**后排三座加热（`0x273`）**控制及实车反馈。
+面向 **LilyGO T-2CAN / Tesla-2CAN V2（ESP32-S3 双路 CAN）** 的定制开源固件（GPL-3.0）。基于 [t2can-universal-unlock](https://github.com/06066060606060/t2can-universal-unlock)（v3.30.3）与 [baicyber/t2can-no-reboot](https://github.com/baicyber/t2can-no-reboot) 扩展，在原有免重启、BMS 只读监控、Wi-Fi/纯蓝牙互斥模式基础上，新增**方向盘加热**与**后排三座加热**控制。
 
 > ⚠️ **安全与免责声明**
 > 本项目仅用于台架测试、代码审阅与研究/教育用途。固件会直接向车辆 CAN 总线发送控制帧，**请勿在公共道路或任何可能造成人身/财产风险的场合使用**。测试、接线、配置、法规合规及一切后果由使用者自行承担。
@@ -40,15 +40,12 @@
    - 一键切入纯蓝牙控制模式（关闭 Wi-Fi 省电低发热），适配 iPhone Bluefy 及小程序。
    - 采用 128-bit 随机 Nonce + SHA-256 动态挑战鉴权（空中不传明文密码、单连接独占、连错 5 次锁定 60 秒）。
    - **硬件兜底**：长按板载 `BOOT`（`GPIO0`）2 秒强制切回 Wi-Fi 模式。
-4. **方向盘加热（`0x294`）与后排三座加热（`0x273`）**
-   - 基于公开 DBC 信号独立实现（`steering_wheel_heat_*.h` / `rear_seat_heat_*.h`），支持网页与 BLE 双端控制：
-     - **方向盘加热**：原厂 / 关 / 自动（`0xC3`，由车辆按需调节）/ 1 档（`0xC5`）/ 2 档（`0xCD`）；
+4. **方向盘加热与后排三座加热**
+   - 支持网页与纯蓝牙双端控制：
+     - **方向盘加热**：原厂 / 关 / 自动（由车辆按驾驶室温度调节）/ 1 档 / 2 档；
      - **后排三座加热**：左 / 中 / 右独立 原厂 / 关 / 1 档 / 2 档 / 3 档，以及一键全开 3 档 / 全关 / 全原厂。
-   - 方向盘加热档位（`0x294`）和加热使能（`0x7FF mux2`，方向盘 bit33、后排 bit10）按需每 `200 ms` 保活。
-   - `0x3B3` 同时携带手套箱请求（bit0）和方向盘加热请求（bit33）。手动档仅跟发。自动档收到符合条件的原车帧会立即跟发。缓存未满 500 ms 时，在共同的 200 ms 定时周期内按需依次提交 `0x7FF mux2`、`0x294`、`0x3B3`。同一毫秒已经跟发的 `0x3B3` 不再重复提交。收到手套箱、尾门、警报请求、长度异常帧或原车已使能帧就立即停用旧模板，等待下一条符合条件的原车帧。切换模式也会取消旧模板。
-   - `0x294` 遇到关尾门、车窗操作、闪灯或大灯脉冲请求时，`0x273` 遇到锁车、解锁、前备箱、尾门等瞬时动作时，加热逻辑跳过对应帧并立即停用旧模板。切换档位和切回原厂也要等到新的安全帧才能补发。
-   - **反馈**：`0x343` 是车辆报告的加热目标占空比，`0x243 mux3` 是档位状态。两者均不能直接测量温度。网页模式下的 `/api/steering-heat/status` 提供本次启动自动档定时补发成功数 `auto3b3TxOk`、距上条反馈的毫秒数 `vc343AgeMs`，以及当前模式下有效和非零目标占空比样本数 `vc343Samples`、`vc343Nonzero`。真正换档才清空样本，原始值大于 100 不参与计数。
-   - **上电与记忆行为（重要）**：首次上电（或恢复出厂/重置 NVS 后），方向盘与后排座椅加热均默认 **「跟随原厂」**。之后仅方向盘 **「自动」** 档会写入 NVS（`features/swHeatMode`）并在断电/重启后保持，切换为原厂 / 关 / 1 档 / 2 档时重启均恢复 **「跟随原厂」**（仅进出自动档时写一次 NVS）；后排座椅加热不写 NVS，重启后仍默认「跟随原厂」。根据[特斯拉 Model 3 手册](https://www.tesla.cn/ownersmanual/2017_2023_model3/zh_cn/GUID-4F3599A1-20D9-4A49-B4A0-5261F957C096.html)，原车自动加热取决于驾驶室温度。收不到原车更新时，`0x294` 和 `0x273` 的缓存有效期为 3 秒，`0x7FF mux2` 为 5 秒。
+   - **车身动作避让**：在手套箱、车窗、尾门、锁车/解锁、前备箱或灯光操作触发时自动避让，不影响原车按键与门锁动作。
+   - **上电与记忆行为（重要）**：首次上电（或恢复出厂/重置 NVS 后），方向盘与后排座椅加热均默认 **「跟随原厂」**。之后仅方向盘 **「自动」** 档会写入 NVS 并在断电/重启后保持，切换为原厂 / 关 / 1 档 / 2 档时重启均恢复 **「跟随原厂」**；后排座椅加热不写 NVS，重启后仍默认「跟随原厂」。根据[特斯拉 Model 3 手册](https://www.tesla.cn/ownersmanual/2017_2023_model3/zh_cn/GUID-4F3599A1-20D9-4A49-B4A0-5261F957C096.html)，原车自动加热取决于驾驶室温度。
 
 ## 硬件与快速上手
 
@@ -82,7 +79,7 @@
 - 上游固件基线：[06066060606060/t2can-universal-unlock](https://github.com/06066060606060/t2can-universal-unlock)
 - 免重启 `0x331` 补发基线：[baicyber/t2can-no-reboot](https://github.com/baicyber/t2can-no-reboot)
 - CAN 信号定义参考：[talas9/tesla-can-signal-db](https://github.com/talas9/tesla-can-signal-db)（MIT）
-- `0x7FF mux2` 配置位参考：[fengbihe/P4-CAN-nowifi](https://github.com/fengbihe/P4-CAN-nowifi)（GPL-3.0）
+- 部分加热配置参考：[fengbihe/P4-CAN-nowifi](https://github.com/fengbihe/P4-CAN-nowifi)（GPL-3.0）
 
 ## 赞赏支持
 
