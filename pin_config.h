@@ -6,6 +6,26 @@
  */
 #pragma once
 
+#if defined(BOARD_WAVESHARE_S3_CAN_2CH)
+// Waveshare ESP32-S3-CAN-2CH (official WS_GPIO.h / WS_XL2515.cpp, 16 MHz crystal)
+// CAN B / ESP32-S3 TWAI (CH1)
+#define CAN_TX 15
+#define CAN_RX 16
+
+// Shared SPI pins (CH2 XL2515 / MCP2515-compatible)
+#define SPI_SCLK 21
+#define SPI_MOSI 41
+#define SPI_MISO 42
+
+// CAN A / XL2515 (MCP2515-compatible, software SPI reset; no hardware RST GPIO)
+#define MCP2515_CS 17
+#define MCP2515_INT 18
+#define MCP2515_SCLK SPI_SCLK
+#define MCP2515_MOSI SPI_MOSI
+#define MCP2515_MISO SPI_MISO
+#define MCP2515_RST -1
+#else
+// Default: LilyGO T-2CAN / Tesla-2CAN V2 (ESP32-S3, 16 MHz crystal)
 // CAN B / ESP32-S3 TWAI
 #define CAN_TX 7
 #define CAN_RX 6
@@ -21,3 +41,4 @@
 #define MCP2515_MOSI SPI_MOSI
 #define MCP2515_MISO SPI_MISO
 #define MCP2515_RST 9
+#endif

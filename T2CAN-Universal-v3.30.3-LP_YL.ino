@@ -297,6 +297,7 @@ void setup() {
 
   // ══ Init CAN A (MCP2515) ══
   T2CAN_SERIAL_PRINTLN("[CAN A] Initializing MCP2515...");
+#if !defined(BOARD_WAVESHARE_S3_CAN_2CH)
   pinMode(MCP2515_RST, OUTPUT);
   digitalWrite(MCP2515_RST, HIGH);
   delay(1);
@@ -304,6 +305,7 @@ void setup() {
   delay(2);
   digitalWrite(MCP2515_RST, HIGH);
   delay(2);
+#endif
 
   SPI.begin(MCP2515_SCLK, MCP2515_MISO, MCP2515_MOSI, MCP2515_CS);
   mcpSpiStarted = true;

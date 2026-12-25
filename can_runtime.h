@@ -984,6 +984,7 @@ static bool recoveryMcpColdInit() {
 
   pinMode(MCP2515_CS, OUTPUT);
   digitalWrite(MCP2515_CS, HIGH);
+#if !defined(BOARD_WAVESHARE_S3_CAN_2CH)
   pinMode(MCP2515_RST, OUTPUT);
   digitalWrite(MCP2515_RST, HIGH);
   delay(1);
@@ -991,6 +992,7 @@ static bool recoveryMcpColdInit() {
   delay(2);
   digitalWrite(MCP2515_RST, HIGH);
   delay(2);
+#endif
 
   SPI.begin(MCP2515_SCLK, MCP2515_MISO, MCP2515_MOSI, MCP2515_CS);
   mcpSpiStarted = true;
@@ -1126,8 +1128,14 @@ static bool prepareCanForMaintenance() {
       !mcpReady && !twaiReady;
   // All CAN owners are parked; reset holds CAN A inactive and discards TX buffers.
   mcpReady = false;
+#if defined(BOARD_WAVESHARE_S3_CAN_2CH)
+  if (mcpSpiStarted) {
+    (void)Can_A.reset();
+  }
+#else
   pinMode(MCP2515_RST, OUTPUT);
   digitalWrite(MCP2515_RST, LOW);
+#endif
   twaiReady = false;
   twai_status_info_t st = {};
   const esp_err_t status = twai_get_status_info(&st);
