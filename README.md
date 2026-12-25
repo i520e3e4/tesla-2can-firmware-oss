@@ -20,32 +20,35 @@
 
 请先确认你的开发板型号再下载对应固件；**两款开发板引脚不同，严禁混刷！**
 
-| 硬件型号 | 芯片与 CAN 控制器 | 固件文件名前缀（`v1.0.4` 及 CI 构建） | 当前状态 |
+| 硬件型号 | 芯片与 CAN 控制器 | 固件文件名前缀 | 当前状态 |
 |---|---|---|---|
-| **LilyGO T-2CAN（标准版）/ Tesla-2CAN V2** | ESP32-S3 + MCP2515（16 MHz 晶振） | `LilyGO-T2CAN-V2-...`（历史 `v1.0.1`–`v1.0.3` 为 `tesla-2can-v2-...`） | **已发布正式版（推荐 `v1.0.3`）** |
-| **微雪 Waveshare ESP32-S3-CAN-2CH** | ESP32-S3R8 + XL2515（16 MHz 晶振） | `Waveshare-2CAN-...` | CI 已自动编译测试包，待实板验证后随 `v1.0.4` 正式发布 |
+| **LilyGO T-2CAN（标准版）/ Tesla-2CAN V2** | ESP32-S3 + MCP2515（16 MHz 晶振） | `LilyGO-T2CAN-V2-...`（历史 `v1.0.1`–`v1.0.3` 为 `tesla-2can-v2-...`） | **已发布正式版（最新推荐 `v1.0.4`）** |
+| **微雪 Waveshare ESP32-S3-CAN-2CH** | ESP32-S3R8 + XL2515（16 MHz 晶振） | `Waveshare-2CAN-...` | **已随 `v1.0.4` 发布预览适配版**（接入车内 CAN 请拔掉 `120 Ω` 跳帽） |
 
 - **不兼容硬件**：T-2CAN-FD（MCP2518）与 3CAN 板不兼容。设备界面沿用上游版本号 `v3.30.3`。
-- **OTA 防误刷保护**：新版固件内置硬件型号校验，在网页端误选另一款板子的 OTA 文件会自动拦截拒绝写入，不会把设备刷成砖；通过 USB 整片线刷（`FULL-16MB.bin`）时请务必自行核对文件名前缀。
+- **OTA 防误刷保护**：`v1.0.4` 起内置硬件型号校验，在网页端误选另一款板子的 OTA 文件会自动拦截拒绝写入，不会把设备刷成砖；通过 USB 整片线刷（`FULL-16MB.bin`）时请务必自行核对文件名前缀。
 
-### 版本区别（LilyGO T-2CAN V2）
+### 版本区别
 
 | 版本 | 上电默认行为 | 断电/重启记忆 | 适用人群 |
 |---|---|---|---|
-| **[v1.0.3（最新推荐）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.3)** | 首次上电默认 **「跟随原厂」** | **仅记忆方向盘「自动」档**；后排始终重启回原厂 | 日常使用首选：提升方向盘与后排加热稳定性，纯蓝牙模式新增电池预热控制 |
-| **[v1.0.2](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | 首次上电默认 **「跟随原厂」** | **仅记忆方向盘「自动」档**；后排始终重启回原厂 | 历史版本（建议直接升级至 v1.0.3） |
+| **[v1.0.4（最新推荐）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.4)** | 首次上电默认 **「跟随原厂」** | **仅记忆方向盘「自动」档**；后排始终重启回原厂 | 首选版本：新增微雪 2CAN 适配、OTA 防误刷保护、全新固件命名与小程序引导 |
+| **[v1.0.3](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.3)** | 首次上电默认 **「跟随原厂」** | **仅记忆方向盘「自动」档**；后排始终重启回原厂 | 历史版本（仅 LilyGO T-2CAN V2，建议直接 OTA 升级至 `v1.0.4`） |
+| **[v1.0.2](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | 首次上电默认 **「跟随原厂」** | **仅记忆方向盘「自动」档**；后排始终重启回原厂 | 历史版本（建议直接升级至 `v1.0.4`） |
 | **[v1.0.1（默认自动版）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1)** | 每次上电固定默认 **「自动」** | **不写 NVS、不记忆**；每次断电/重启后方向盘一律恢复「自动」（后排默认原厂） | 希望完全免配置、每次通电都固定自动开启方向盘加热的用户 |
 
 ### 直接下载
 
-| 版本 | 完整线刷包（16 MiB，新板首次安装 / 恢复） | 网页 OTA 升级包（~1.55 MiB，分区兼容升级） | SHA-256 校验 |
+| 版本 / 硬件 | 完整线刷包（16 MiB，新板首次安装 / 恢复） | 网页 OTA 升级包（~1.55 MiB，分区兼容升级） | SHA-256 校验 |
 |---|---|---|---|
-| **v1.0.3（最新）** | [v1.0.3 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.3 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-ota.bin) | [v1.0.3 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/SHA256SUMS.txt) |
-| **v1.0.2** | [v1.0.2 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
-| **v1.0.1** | [v1.0.1 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.1 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | [v1.0.1 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) |
+| **v1.0.4 · LilyGO T-2CAN V2（最新）** | [LilyGO v1.0.4 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/LilyGO-T2CAN-V2-v1.0.4-FULL-16MB.bin) | [LilyGO v1.0.4 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/LilyGO-T2CAN-V2-v1.0.4-OTA.bin) | [v1.0.4 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/SHA256SUMS.txt) |
+| **v1.0.4 · 微雪 Waveshare 2CAN（预览）** | [Waveshare v1.0.4 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/Waveshare-2CAN-v1.0.4-FULL-16MB.bin) | [Waveshare v1.0.4 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/Waveshare-2CAN-v1.0.4-OTA.bin) | [v1.0.4 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/SHA256SUMS.txt) |
+| **v1.0.3 · LilyGO T-2CAN V2** | [v1.0.3 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.3 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-ota.bin) | [v1.0.3 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/SHA256SUMS.txt) |
+| **v1.0.2 · LilyGO T-2CAN V2** | [v1.0.2 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
+| **v1.0.1 · LilyGO T-2CAN V2** | [v1.0.1 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.1 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | [v1.0.1 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) |
 
 - **完整线刷包**：通过 USB 从地址 `0x0` 写入整片镜像，会覆盖原有设置和配对记录。
-- **网页 OTA 包**：在设备网页的「固件更新」中上传，保留现有 Wi-Fi、车型和蓝牙配置（`v1.0.1`、`v1.0.2`、`v1.0.3` 分区兼容，可互刷 OTA；请勿在网页上传 16 MiB 整片镜像）。
+- **网页 OTA 包**：在设备网页的「固件更新」中上传，保留现有 Wi-Fi、车型和蓝牙配置（LilyGO T-2CAN V2 的 `v1.0.1`–`v1.0.4` 分区兼容，可直接网页 OTA 升级；请勿在网页上传 16 MiB 整片镜像）。
 - 首次安装请先断开车辆 CAN，核对 SHA-256 并完成台架检查后再按[快速上手](#硬件与快速上手)配置设备。
 
 ## 主要功能

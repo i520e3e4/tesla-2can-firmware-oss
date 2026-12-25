@@ -17,32 +17,35 @@ In BLE-only mode, scan the code below or search **`陈年老冰的车辆`** in W
 
 Check your board model before downloading. **Do not cross-flash firmware between boards — their pinouts are incompatible.**
 
-| Board | MCU & CAN controller | Filename prefix (`v1.0.4+` & CI builds) | Status |
+| Board | MCU & CAN controller | Filename prefix | Status |
 |---|---|---|---|
-| **LilyGO T-2CAN (standard) / Tesla-2CAN V2** | ESP32-S3 + MCP2515 (16 MHz) | `LilyGO-T2CAN-V2-...` (legacy `v1.0.1`–`v1.0.3`: `tesla-2can-v2-...`) | **Released (recommended: `v1.0.3`)** |
-| **Waveshare ESP32-S3-CAN-2CH** | ESP32-S3R8 + XL2515 (16 MHz) | `Waveshare-2CAN-...` | Built in CI; pending hardware verification before `v1.0.4` release |
+| **LilyGO T-2CAN (standard) / Tesla-2CAN V2** | ESP32-S3 + MCP2515 (16 MHz) | `LilyGO-T2CAN-V2-...` (legacy `v1.0.1`–`v1.0.3`: `tesla-2can-v2-...`) | **Released (recommended: `v1.0.4`)** |
+| **Waveshare ESP32-S3-CAN-2CH** | ESP32-S3R8 + XL2515 (16 MHz) | `Waveshare-2CAN-...` | **Preview release in `v1.0.4`** (remove 120 Ω jumpers before connecting to car CAN) |
 
 - **Incompatible boards**: T-2CAN-FD (MCP2518) and 3CAN boards are not supported. The dashboard displays the upstream version `v3.30.3`.
-- **OTA wrong-board protection**: Newer builds include a built-in hardware marker check during Web OTA and automatically reject firmware built for another board before committing to flash. Always double-check the filename prefix when flashing a full 16 MB image over USB.
+- **OTA wrong-board protection**: Starting with `v1.0.4`, builds include a built-in hardware marker check during Web OTA and automatically reject firmware built for another board before committing to flash. Always double-check the filename prefix when flashing a full 16 MB image over USB.
 
-### Release differences (LilyGO T-2CAN V2)
+### Release differences
 
 | Release | First-boot default | Persistence across reboots | Recommended for |
 |---|---|---|---|
-| **[v1.0.3 (Latest / Recommended)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.3)** | **STOCK** | **Persists steering wheel `AUTO` only**; rear seats always boot to **STOCK** | Everyday use: improved steering wheel & rear seat heating stability, plus battery preheat control in BLE mode |
-| **[v1.0.2](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | **STOCK** | **Persists steering wheel `AUTO` only**; rear seats always boot to **STOCK** | Previous release (upgrade to v1.0.3 recommended) |
+| **[v1.0.4 (Latest / Recommended)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.4)** | **STOCK** | **Persists steering wheel `AUTO` only**; rear seats always boot to **STOCK** | Recommended: Waveshare 2CAN preview support, OTA board-type anti-brick guard, clear filenames & WeChat Mini Program hint |
+| **[v1.0.3](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.3)** | **STOCK** | **Persists steering wheel `AUTO` only**; rear seats always boot to **STOCK** | Previous release (LilyGO T-2CAN V2 only; OTA upgrade to `v1.0.4` recommended) |
+| **[v1.0.2](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | **STOCK** | **Persists steering wheel `AUTO` only**; rear seats always boot to **STOCK** | Legacy release (upgrade to `v1.0.4` recommended) |
 | **[v1.0.1 (Always-AUTO on boot)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1)** | **AUTO** | **No NVS persistence**; every reboot resets steering wheel heating back to **AUTO** (rear seats boot to **STOCK**) | Users who want zero-config always-AUTO steering wheel heating on every power-up |
 
 ### Direct downloads
 
-| Release | Full flash (16 MiB, first install / recovery) | Web OTA (~1.55 MiB, compatible layout) | Checksums |
+| Release / Board | Full flash (16 MiB, first install / recovery) | Web OTA (~1.55 MiB, compatible layout) | Checksums |
 |---|---|---|---|
-| **v1.0.3 (Latest)** | [v1.0.3 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.3 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-ota.bin) | [v1.0.3 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/SHA256SUMS.txt) |
-| **v1.0.2** | [v1.0.2 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
-| **v1.0.1** | [v1.0.1 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.1 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | [v1.0.1 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) |
+| **v1.0.4 · LilyGO T-2CAN V2 (Latest)** | [LilyGO v1.0.4 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/LilyGO-T2CAN-V2-v1.0.4-FULL-16MB.bin) | [LilyGO v1.0.4 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/LilyGO-T2CAN-V2-v1.0.4-OTA.bin) | [v1.0.4 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/SHA256SUMS.txt) |
+| **v1.0.4 · Waveshare 2CAN (Preview)** | [Waveshare v1.0.4 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/Waveshare-2CAN-v1.0.4-FULL-16MB.bin) | [Waveshare v1.0.4 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/Waveshare-2CAN-v1.0.4-OTA.bin) | [v1.0.4 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.4/SHA256SUMS.txt) |
+| **v1.0.3 · LilyGO T-2CAN V2** | [v1.0.3 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.3 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-ota.bin) | [v1.0.3 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/SHA256SUMS.txt) |
+| **v1.0.2 · LilyGO T-2CAN V2** | [v1.0.2 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
+| **v1.0.1 · LilyGO T-2CAN V2** | [v1.0.1 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.1 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | [v1.0.1 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) |
 
 - **Full flash image**: Write over USB at `0x0`; overwrites existing settings and pairings.
-- **Web OTA image**: Upload only the OTA file in the dashboard's firmware update panel (`v1.0.1` and `v1.0.2` share the same partition layout and can OTA-upgrade directly).
+- **Web OTA image**: Upload only the OTA file in the dashboard's firmware update panel (LilyGO T-2CAN V2 `v1.0.1`–`v1.0.4` share the same partition layout and can OTA-upgrade directly).
 - Verify downloads with the SHA-256 checksum file. For first installation, disconnect the vehicle CAN buses and test on the bench.
 
 ## Features
