@@ -7,6 +7,12 @@ Firmware personnalisé open source (GPL-3.0) pour **LilyGO T-2CAN / Tesla-2CAN V
 >
 > 🔐 **Mot de passe par défaut** : `12345678` (Wi-Fi et authentification BLE). **Modifiez-le dès la première utilisation.**
 
+## 📱 Mini-programme WeChat compagnon
+
+En mode BLE uniquement, scannez le code ci-dessous ou recherchez **`陈年老冰的车辆`** dans WeChat pour vous connecter directement en Bluetooth (iOS & Android, sans basculer le Wi-Fi : chauffage volant/sièges arrière, préchauffage batterie et réactivation Wi-Fi en un geste).
+
+<img src="docs/support/wechat-miniprogram-code.jpg" width="200" alt="Mini-programme WeChat : 陈年老冰的车辆">
+
 ## Cartes prises en charge et téléchargement du firmware
 
 Vérifiez le modèle de votre carte avant de télécharger. **Ne flashez jamais le firmware d'une carte sur une autre : leurs brochages sont incompatibles.**

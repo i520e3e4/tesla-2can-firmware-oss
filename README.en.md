@@ -7,6 +7,12 @@ Open-source custom firmware (GPL-3.0) for **LilyGO T-2CAN / Tesla-2CAN V2 (ESP32
 >
 > 🔐 **Default Password**: The default Wi-Fi password and BLE authentication passphrase is `12345678`. **Change the Wi-Fi password immediately after first setup** (BLE auth automatically syncs with it).
 
+## 📱 Companion WeChat Mini Program
+
+In BLE-only mode, scan the code below or search **`陈年老冰的车辆`** in WeChat to connect directly over BLE (no Wi-Fi switching or third-party BLE browser required — works on iOS & Android for steering wheel / rear seat heating, battery preheat, and one-tap Wi-Fi toggle).
+
+<img src="docs/support/wechat-miniprogram-code.jpg" width="200" alt="WeChat Mini Program: 陈年老冰的车辆">
+
 ## Supported boards & firmware downloads
 
 Check your board model before downloading. **Do not cross-flash firmware between boards — their pinouts are incompatible.**

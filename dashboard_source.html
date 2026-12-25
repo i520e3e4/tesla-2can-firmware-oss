@@ -666,7 +666,7 @@ body.t2-2027 .panel{scroll-padding-bottom:calc(100px + env(safe-area-inset-botto
 <section class="card" style="margin-top:10px">
 <div class="listrow clickable" data-panel="panelSteeringHeat" id="homeSteeringHeatRow"><div><div class="listkey">方向盘与后排加热</div><div class="listdesc" id="homeSteeringHeatDesc">方向盘 0x294 + 后排三座 0x273 · 1.5 秒无原厂帧停发。</div></div><div class="rowRight"><span class="value" id="homeSteeringHeatState">跟随原厂</span><span class="chev">›</span></div></div>
 <div class="listrow clickable" onclick="location.href='/bms'"><div><div class="listkey">电池健康体检（BMS SoH）</div><div class="listdesc">查看电池衰减、满充容量、电芯压差与温度。</div></div><span class="chev">›</span></div>
-<div class="listrow clickable" onclick="if(confirm('切换为纯蓝牙模式（T2CAN-BLE）后将关闭 Wi-Fi 热点以省电，后续可在蓝牙页面一键重开 Wi-Fi，或长按板子 BOOT 键 2 秒强开 Wi-Fi。确认切换？')){fetch('/api/radio/mode?mode=ble',{method:'POST'}).then(()=>alert('正在重启进入纯蓝牙模式（设备名 T2CAN-BLE）…'))}"><div><div class="listkey">切换为纯蓝牙模式（关 Wi-Fi 省电）</div><div class="listdesc">iPhone 用 Bluefy 蓝牙直连，不切手机 Wi-Fi。</div></div><span class="chev">›</span></div>
+<div class="listrow clickable" onclick="if(confirm('切换为纯蓝牙模式（T2CAN-BLE）后将关闭 Wi-Fi 热点以省电。请在微信搜索小程序「陈年老冰的车辆」蓝牙直连控制，后续可在小程序一键重开 Wi-Fi，或长按板子 BOOT 键 2 秒强开 Wi-Fi。确认切换？')){fetch('/api/radio/mode?mode=ble',{method:'POST'}).then(()=>alert('正在重启进入纯蓝牙模式（设备名 T2CAN-BLE），请打开微信小程序「陈年老冰的车辆」连接…'))}"><div><div class="listkey">切换为纯蓝牙模式（关 Wi-Fi 省电）</div><div class="listdesc">微信搜索小程序「陈年老冰的车辆」蓝牙直连（免切 Wi-Fi，也支持 Bluefy）。</div></div><span class="chev">›</span></div>
 </section>
 </main>
 <main class="page" data-page="devices">
