@@ -73,6 +73,15 @@ jobs:
           subprocess.run([sys.executable, str(staged / "tools/build_dashboard.py")], check=True)
           PY
 
+      - name: Compute build version tag
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            BUILD_TAG="$GITHUB_REF_NAME"
+          else
+            BUILD_TAG="$(date -u +%Y%m%d)-${GITHUB_SHA:0:7}"
+          fi
+          echo "BUILD_TAG=$BUILD_TAG" >> "$GITHUB_ENV"
+
       - name: Compile Tesla-2CAN V2
         run: |
           FQBN="esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,DFUOnBoot=default,MSCOnBoot=default,DebugLevel=none,EraseFlash=none,EventsCore=1,LoopCore=1,JTAGAdapter=default,UploadMode=default"
@@ -81,13 +90,14 @@ jobs:
           arduino-cli compile --fqbn "$FQBN" --build-path "$BUILD_DIR" --output-dir "$OUT_DIR" \
             /tmp/sketch/T2CAN-Universal-v3.30.3-LP_YL
           mkdir -p artifacts
-          cp "$OUT_DIR/T2CAN-Universal-v3.30.3-LP_YL.ino.bin" "artifacts/tesla-2can-v2-ota.bin"
-          cp "$OUT_DIR/T2CAN-Universal-v3.30.3-LP_YL.ino.merged.bin" "artifacts/tesla-2can-v2-fullflash-16MB.bin"
+          cp "$OUT_DIR/T2CAN-Universal-v3.30.3-LP_YL.ino.bin" "artifacts/tesla-2can-v2-${BUILD_TAG}-ota.bin"
+          cp "$OUT_DIR/T2CAN-Universal-v3.30.3-LP_YL.ino.merged.bin" "artifacts/tesla-2can-v2-${BUILD_TAG}-fullflash-16MB.bin"
+          (cd artifacts && sha256sum "tesla-2can-v2-${BUILD_TAG}-fullflash-16MB.bin" "tesla-2can-v2-${BUILD_TAG}-ota.bin" > SHA256SUMS.txt)
           ls -lh artifacts/
 
       - name: Upload firmware binaries
         uses: actions/upload-artifact@v7
         with:
-          name: firmware-tesla-2can-v2
-          path: artifacts/*.bin
+          name: firmware-tesla-2can-v2-${{ env.BUILD_TAG }}
+          path: artifacts/*
           retention-days: 14
