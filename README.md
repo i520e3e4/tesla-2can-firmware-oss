@@ -15,18 +15,20 @@
 
 | 版本 | 上电默认行为 | 断电/重启记忆 | 适用人群 |
 |---|---|---|---|
-| **[v1.0.2（最新推荐）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | 首次上电默认 **「跟随原厂」** | **仅记忆方向盘「自动」档**；开启自动后重启保持自动，切回原厂 / 关 / 1 档 / 2 档则重启恢复原厂（后排始终重启回原厂） | 日常使用首选：不想刚装上就自动干预，需要时开一次「自动」即可长期保持，手动高档不怕忘关 |
-| **[v1.0.1（默认自动版）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1)** | 每次上电固定默认 **「自动」** | **不写 NVS、不记忆**；无论之前切到什么档位，断电/重启后方向盘一律恢复「自动」（后排默认原厂） | 希望完全免配置、每次通电都固定自动开启方向盘加热的用户 |
+| **[v1.0.3（最新推荐）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.3)** | 首次上电默认 **「跟随原厂」** | **仅记忆方向盘「自动」档**；后排始终重启回原厂 | 日常使用首选：提升方向盘与后排加热稳定性，纯蓝牙模式新增电池预热控制 |
+| **[v1.0.2](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | 首次上电默认 **「跟随原厂」** | **仅记忆方向盘「自动」档**；后排始终重启回原厂 | 历史版本（建议直接升级至 v1.0.3） |
+| **[v1.0.1（默认自动版）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1)** | 每次上电固定默认 **「自动」** | **不写 NVS、不记忆**；每次断电/重启后方向盘一律恢复「自动」（后排默认原厂） | 希望完全免配置、每次通电都固定自动开启方向盘加热的用户 |
 
 ### 直接下载
 
-| 版本 | 完整线刷包（16 MiB，新板首次安装 / 恢复） | 网页 OTA 升级包（1.54 MiB，分区兼容升级） | SHA-256 校验 |
+| 版本 | 完整线刷包（16 MiB，新板首次安装 / 恢复） | 网页 OTA 升级包（~1.55 MiB，分区兼容升级） | SHA-256 校验 |
 |---|---|---|---|
-| **v1.0.2（最新）** | [v1.0.2 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
+| **v1.0.3（最新）** | [v1.0.3 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.3 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-ota.bin) | [v1.0.3 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/SHA256SUMS.txt) |
+| **v1.0.2** | [v1.0.2 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
 | **v1.0.1** | [v1.0.1 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.1 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | [v1.0.1 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) |
 
 - **完整线刷包**：通过 USB 从地址 `0x0` 写入整片镜像，会覆盖原有设置和配对记录。
-- **网页 OTA 包**：在设备网页的「固件更新」中上传，保留现有 Wi-Fi、车型和蓝牙配置（`v1.0.1` 与 `v1.0.2` 分区兼容，可互刷 OTA；请勿在网页上传 16 MiB 整片镜像）。
+- **网页 OTA 包**：在设备网页的「固件更新」中上传，保留现有 Wi-Fi、车型和蓝牙配置（`v1.0.1`、`v1.0.2`、`v1.0.3` 分区兼容，可互刷 OTA；请勿在网页上传 16 MiB 整片镜像）。
 - 首次安装请先断开车辆 CAN，核对 SHA-256 并完成台架检查后再按[快速上手](#硬件与快速上手)配置设备。
 
 ## 主要功能
@@ -37,7 +39,7 @@
 2. **只读 BMS 电池健康体检（`bms_monitor.h` + `/bms`）**
    - 仅监听解码 `0x132 / 0x292 / 0x332 / 0x352 / 0x392 / 0x3D2`，展示满充/出厂容量、SOC、电芯压差、最高/最低单体电压与温度。绝不向总线发帧、不写 Flash。
 3. **Wi-Fi / 纯蓝牙互斥省电模式（`ble_radio_mode.h` + [web/T2CAN-BLE-Bluefy.html](web/T2CAN-BLE-Bluefy.html)）**
-   - 一键切入纯蓝牙控制模式（关闭 Wi-Fi 省电低发热），适配 iPhone Bluefy 及小程序。
+   - 一键切入纯蓝牙控制模式（关闭 Wi-Fi 省电低发热），适配 iPhone Bluefy 及小程序，支持方向盘/后排加热与电池预热控制。
    - 采用 128-bit 随机 Nonce + SHA-256 动态挑战鉴权（空中不传明文密码、单连接独占、连错 5 次锁定 60 秒）。
    - **硬件兜底**：长按板载 `BOOT`（`GPIO0`）2 秒强制切回 Wi-Fi 模式。
 4. **方向盘加热与后排三座加热**

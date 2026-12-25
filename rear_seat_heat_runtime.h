@@ -31,6 +31,7 @@ struct RearSeatHeatState {
 
   bool stockValid;
   bool safeTemplateValid;
+  uint8_t safeRefreshStep;
   uint32_t stockRxCount;
   uint32_t lastStockMs;
   uint32_t lastSafeTemplateMs;
@@ -91,8 +92,9 @@ static inline bool rearSeatHeatSetZoneMode(uint8_t zone, uint8_t mode) {
 }
 
 static inline void rearSeatHeatTransmitCanA(
-    const uint8_t payload[8], uint32_t txEpoch, bool isImmediate) {
-  if (canUsbPassive() || canTxAdministrativeHold || otaInProgress) {
+    const uint8_t payload[8], uint32_t txEpoch, bool isImmediate, bool isRxFollow) {
+  const uint32_t nowGate = (uint32_t)millis();
+  if (!cabinHeatCanTransmitNow(false, isRxFollow, nowGate)) {
     portENTER_CRITICAL(&rearSeatHeatMux);
     rearSeatHeatState.blockedCount++;
     portEXIT_CRITICAL(&rearSeatHeatMux);
@@ -108,8 +110,12 @@ static inline void rearSeatHeatTransmitCanA(
   const bool ok = attempted && (mcpErr == MCP2515::ERROR_OK);
   const uint32_t now = (uint32_t)millis();
 
+  if (attempted) cabinHeatRecordHwTxResult(false, ok, now);
+
   portENTER_CRITICAL(&rearSeatHeatMux);
-  if (ok) {
+  if (!attempted) {
+    rearSeatHeatState.blockedCount++;
+  } else if (ok) {
     rearSeatHeatState.txOk++;
     if (isImmediate) rearSeatHeatState.immediateTxOk++;
     else rearSeatHeatState.followTxOk++;
@@ -127,8 +133,9 @@ static inline void rearSeatHeatTransmitCanA(
 }
 
 static inline void rearSeatHeatTransmitCanB(
-    const uint8_t payload[8], uint32_t txEpoch, bool isImmediate) {
-  if (canUsbPassive() || canTxAdministrativeHold || otaInProgress) {
+    const uint8_t payload[8], uint32_t txEpoch, bool isImmediate, bool isRxFollow) {
+  const uint32_t nowGate = (uint32_t)millis();
+  if (!cabinHeatCanTransmitNow(true, isRxFollow, nowGate)) {
     portENTER_CRITICAL(&rearSeatHeatMux);
     rearSeatHeatState.blockedCount++;
     portEXIT_CRITICAL(&rearSeatHeatMux);
@@ -143,6 +150,8 @@ static inline void rearSeatHeatTransmitCanB(
   const esp_err_t err = canTxTwaiTransmitWithMask(&out, txEpoch, CAN_TX_FRESH_VH);
   const bool ok = (err == ESP_OK);
   const uint32_t now = (uint32_t)millis();
+
+  cabinHeatRecordHwTxResult(true, ok, now);
 
   portENTER_CRITICAL(&rearSeatHeatMux);
   if (ok) {
@@ -176,7 +185,10 @@ static inline void rearSeatHeatObserveCanA(const struct can_frame &src) {
   rearSeatHeatState.safeTemplateValid = isSafe;
   if (isSafe) {
     rearSeatHeatState.lastSafeTemplateMs = now;
+    rearSeatHeatState.safeRefreshStep = 0u;
     memcpy(rearSeatHeatState.safeTemplateRaw, src.data, REAR_SEAT_HEAT_DLC);
+  } else {
+    rearSeatHeatState.safeRefreshStep = CABIN_HEAT_ANCHORED_MAX_STEPS;
   }
   targets = rearSeatHeatState.targets;
   portEXIT_CRITICAL(&rearSeatHeatMux);
@@ -194,7 +206,7 @@ static inline void rearSeatHeatObserveCanA(const struct can_frame &src) {
     return;
   }
   const uint32_t txEpoch = canTxEpochSnapshot();
-  rearSeatHeatTransmitCanA(outData, txEpoch, false);
+  rearSeatHeatTransmitCanA(outData, txEpoch, false, true);
 }
 
 static inline void rearSeatHeatObserveCanB(const twai_message_t &src) {
@@ -215,7 +227,10 @@ static inline void rearSeatHeatObserveCanB(const twai_message_t &src) {
   rearSeatHeatState.safeTemplateValid = isSafe;
   if (isSafe) {
     rearSeatHeatState.lastSafeTemplateMs = now;
+    rearSeatHeatState.safeRefreshStep = 0u;
     memcpy(rearSeatHeatState.safeTemplateRaw, src.data, REAR_SEAT_HEAT_DLC);
+  } else {
+    rearSeatHeatState.safeRefreshStep = CABIN_HEAT_ANCHORED_MAX_STEPS;
   }
   targets = rearSeatHeatState.targets;
   portEXIT_CRITICAL(&rearSeatHeatMux);
@@ -233,13 +248,13 @@ static inline void rearSeatHeatObserveCanB(const twai_message_t &src) {
     return;
   }
   const uint32_t txEpoch = canTxEpochSnapshot();
-  rearSeatHeatTransmitCanB(outData, txEpoch, false);
+  rearSeatHeatTransmitCanB(outData, txEpoch, false, true);
 }
 
 static inline void rearSeatHeatServiceCanA() {
   if (!activeProfileVehicleBusOnCanA()) return;
   const uint32_t now = (uint32_t)millis();
-  bool pending = false, doKeepalive = false;
+  bool pending = false;
   RearSeatHeatTargetsPure prev = {}, cur = {};
   bool safeValid = false;
   uint32_t lastSafeMs = 0u;
@@ -255,19 +270,16 @@ static inline void rearSeatHeatServiceCanA() {
     rearSeatHeatState.immediatePending = false;
     prev = rearSeatHeatState.prevTargetsForImmediate;
   }
-  if (rearSeatHeatAnyOverridePure(cur) &&
-      (rearSeatHeatState.lastKeepaliveMs == 0u ||
-       (uint32_t)(now - rearSeatHeatState.lastKeepaliveMs) >= REAR_SEAT_HEAT_KEEPALIVE_PERIOD_MS)) {
-    rearSeatHeatState.lastKeepaliveMs = now ? now : 1u;
-    doKeepalive = true;
-  }
   portEXIT_CRITICAL(&rearSeatHeatMux);
 
   if (pending) {
     uint8_t outData[8] = {};
     if (rearSeatHeatPrepareImmediateFramePure(
             prev, cur, safeValid, lastSafeMs, now, cached, outData)) {
-      rearSeatHeatTransmitCanA(outData, canTxEpochSnapshot(), true);
+      portENTER_CRITICAL(&rearSeatHeatMux);
+      rearSeatHeatState.safeRefreshStep = cabinHeatAnchoredStepForAgePure(lastSafeMs, now);
+      portEXIT_CRITICAL(&rearSeatHeatMux);
+      rearSeatHeatTransmitCanA(outData, canTxEpochSnapshot(), true, false);
     } else if (rearSeatHeatAnyOverridePure(cur) &&
                !rearSeatHeatStockFreshPure(safeValid, lastSafeMs, now)) {
       portENTER_CRITICAL(&rearSeatHeatMux);
@@ -276,11 +288,25 @@ static inline void rearSeatHeatServiceCanA() {
     }
   }
 
-  if (doKeepalive && !canUsbPassive() && !canTxAdministrativeHold && !otaInProgress &&
-      rearSeatHeatStockFreshPure(safeValid, lastSafeMs, now)) {
+  const uint32_t now273 = (uint32_t)millis();
+  if (!rearSeatHeatAnyOverridePure(cur) ||
+      !cabinHeatCanTransmitNow(false, false, now273) ||
+      !cabinHeatPeriodicPacingReady(false, now273)) {
+    return;
+  }
+  bool refresh273 = false;
+  portENTER_CRITICAL(&rearSeatHeatMux);
+  if (rearSeatHeatState.safeTemplateValid) {
+    refresh273 = cabinHeatAnchoredRefreshDuePure(
+        rearSeatHeatState.safeTemplateValid, rearSeatHeatState.lastSafeTemplateMs,
+        rearSeatHeatState.safeRefreshStep, now273, REAR_SEAT_HEAT_STOCK_TIMEOUT_MS);
+  }
+  portEXIT_CRITICAL(&rearSeatHeatMux);
+
+  if (refresh273) {
     uint8_t outData[8] = {};
     if (rearSeatHeatPrepareFollowFramePure(cur, cached, 8u, outData)) {
-      rearSeatHeatTransmitCanA(outData, canTxEpochSnapshot(), false);
+      rearSeatHeatTransmitCanA(outData, canTxEpochSnapshot(), false, false);
     }
   }
 }
@@ -288,7 +314,7 @@ static inline void rearSeatHeatServiceCanA() {
 static inline void rearSeatHeatServiceCanB() {
   if (!activeProfileVehicleBusOnCanB()) return;
   const uint32_t now = (uint32_t)millis();
-  bool pending = false, doKeepalive = false;
+  bool pending = false;
   RearSeatHeatTargetsPure prev = {}, cur = {};
   bool safeValid = false;
   uint32_t lastSafeMs = 0u;
@@ -304,19 +330,16 @@ static inline void rearSeatHeatServiceCanB() {
     rearSeatHeatState.immediatePending = false;
     prev = rearSeatHeatState.prevTargetsForImmediate;
   }
-  if (rearSeatHeatAnyOverridePure(cur) &&
-      (rearSeatHeatState.lastKeepaliveMs == 0u ||
-       (uint32_t)(now - rearSeatHeatState.lastKeepaliveMs) >= REAR_SEAT_HEAT_KEEPALIVE_PERIOD_MS)) {
-    rearSeatHeatState.lastKeepaliveMs = now ? now : 1u;
-    doKeepalive = true;
-  }
   portEXIT_CRITICAL(&rearSeatHeatMux);
 
   if (pending) {
     uint8_t outData[8] = {};
     if (rearSeatHeatPrepareImmediateFramePure(
             prev, cur, safeValid, lastSafeMs, now, cached, outData)) {
-      rearSeatHeatTransmitCanB(outData, canTxEpochSnapshot(), true);
+      portENTER_CRITICAL(&rearSeatHeatMux);
+      rearSeatHeatState.safeRefreshStep = cabinHeatAnchoredStepForAgePure(lastSafeMs, now);
+      portEXIT_CRITICAL(&rearSeatHeatMux);
+      rearSeatHeatTransmitCanB(outData, canTxEpochSnapshot(), true, false);
     } else if (rearSeatHeatAnyOverridePure(cur) &&
                !rearSeatHeatStockFreshPure(safeValid, lastSafeMs, now)) {
       portENTER_CRITICAL(&rearSeatHeatMux);
@@ -325,11 +348,25 @@ static inline void rearSeatHeatServiceCanB() {
     }
   }
 
-  if (doKeepalive && !canUsbPassive() && !canTxAdministrativeHold && !otaInProgress &&
-      rearSeatHeatStockFreshPure(safeValid, lastSafeMs, now)) {
+  const uint32_t now273 = (uint32_t)millis();
+  if (!rearSeatHeatAnyOverridePure(cur) ||
+      !cabinHeatCanTransmitNow(true, false, now273) ||
+      !cabinHeatPeriodicPacingReady(true, now273)) {
+    return;
+  }
+  bool refresh273 = false;
+  portENTER_CRITICAL(&rearSeatHeatMux);
+  if (rearSeatHeatState.safeTemplateValid) {
+    refresh273 = cabinHeatAnchoredRefreshDuePure(
+        rearSeatHeatState.safeTemplateValid, rearSeatHeatState.lastSafeTemplateMs,
+        rearSeatHeatState.safeRefreshStep, now273, REAR_SEAT_HEAT_STOCK_TIMEOUT_MS);
+  }
+  portEXIT_CRITICAL(&rearSeatHeatMux);
+
+  if (refresh273) {
     uint8_t outData[8] = {};
     if (rearSeatHeatPrepareFollowFramePure(cur, cached, 8u, outData)) {
-      rearSeatHeatTransmitCanB(outData, canTxEpochSnapshot(), false);
+      rearSeatHeatTransmitCanB(outData, canTxEpochSnapshot(), false, false);
     }
   }
 }

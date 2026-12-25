@@ -32,6 +32,8 @@ static void invalidateCanTxStateInternal(uint8_t invalidatedBusMask) {
     canTxBarrierInvalidatePreservePure(canTxBarrierState, preserved);
     __atomic_store_n(&canTxFreshMaskFast, preserved, __ATOMIC_RELEASE);
   }
+  if ((invalidatedBusMask & SUMMON_BUS_A) != 0u) canBusAActiveSinceMs = 0u;
+  if ((invalidatedBusMask & SUMMON_BUS_B) != 0u) canBusBActiveSinceMs = 0u;
 
   const SummonRoutePure route = activeSummonRoute();
   const SummonInvalidationPure inv =
@@ -430,6 +432,10 @@ static void canTaskMcp(void* arg) {
       const struct can_frame &rxf = prefetched[bi];
       processed++;
       const uint32_t frameNow = (uint32_t)millis();
+      const uint32_t prevCanAFrameMs = lastCanAFrameMs;
+      if (prevCanAFrameMs == 0u || (uint32_t)(frameNow - prevCanAFrameMs) > RECOVERY_BUS_FRESH_MS) {
+        canBusAActiveSinceMs = frameNow ? frameNow : 1u;
+      }
       lastCanAFrameMs = frameNow;
       mcpRxCount++;
       canRxObserve(CAN_RX_BUS_PARTY, frameNow);
@@ -662,6 +668,9 @@ static void canTaskTwai(void* arg) {
       canTaskTwaiHeartbeatMs = frameNow;
       canTaskDiagnosticsPulsePure(canTaskTwaiDiagnostics, frameNow);
       const uint32_t previousCanBFrameMs = lastCanBFrameMs;
+      if (previousCanBFrameMs == 0u || (uint32_t)(frameNow - previousCanBFrameMs) > RECOVERY_BUS_FRESH_MS) {
+        canBusBActiveSinceMs = frameNow ? frameNow : 1u;
+      }
       if (previousCanBFrameMs != 0) {
         const uint32_t rxGapMs = (uint32_t)(frameNow - previousCanBFrameMs);
         canBLastRxGapMs = rxGapMs;

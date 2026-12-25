@@ -136,8 +136,8 @@ static inline uint32_t driverMonitorAge(uint32_t now, uint32_t ts) {
 }
 
 static void driverMonitorFreeBuffers() {
-  if (driverMonitorPreRing) free(driverMonitorPreRing);
-  if (driverMonitorArchive) free(driverMonitorArchive);
+  if (driverMonitorPreRing) heap_caps_free(driverMonitorPreRing);
+  if (driverMonitorArchive) heap_caps_free(driverMonitorArchive);
   driverMonitorPreRing = nullptr;
   driverMonitorArchive = nullptr;
 }
@@ -149,21 +149,21 @@ static bool driverMonitorCaptureInit() {
   const size_t archiveBytes = sizeof(DriverMonitorRecord) * DRIVER_MONITOR_ARCHIVE_CAPACITY;
   driverMonitorFreeBuffers();
 
+  // Never fall back to internal SRAM (~56 KiB): non-PSRAM boards running BLE
+  // or Wi-Fi AP need that internal heap headroom to avoid OOM instability.
   DriverMonitorSample *pre = (DriverMonitorSample *)heap_caps_malloc(preBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   DriverMonitorRecord *archive = (DriverMonitorRecord *)heap_caps_malloc(archiveBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  bool psram = pre && archive;
+  const bool psram = pre && archive;
   if (!psram) {
-    if (pre) free(pre);
-    if (archive) free(archive);
-    pre = (DriverMonitorSample *)malloc(preBytes);
-    archive = (DriverMonitorRecord *)malloc(archiveBytes);
-  }
-  if (!pre || !archive) {
-    if (pre) free(pre);
-    if (archive) free(archive);
-    driverMonitorInitError = true;
+    if (pre) heap_caps_free(pre);
+    if (archive) heap_caps_free(archive);
+    portENTER_CRITICAL(&driverMonitorCaptureMux);
+    driverMonitorUsingPsram = false;
+    driverMonitorInitError = false;
     driverMonitorPreRing = nullptr;
     driverMonitorArchive = nullptr;
+    portEXIT_CRITICAL(&driverMonitorCaptureMux);
+    T2CAN_SERIAL_PRINTLN("Driver Monitoring Capture: PSRAM unavailable · archive buffers skipped to preserve internal SRAM");
     return false;
   }
 
@@ -257,7 +257,6 @@ static bool driverMonitorAppendRecordLocked(const DriverMonitorSample &s, uint8_
 
 static inline void driverMonitorCaptureObserve(uint8_t bus, uint16_t id, uint8_t dlc, const uint8_t *data) {
   if (!labMenuEnabled || !data || !driverMonitorTargetFrame(bus, id)) return;
-  if (!driverMonitorPreRing || !driverMonitorArchive) return;
 
   DriverMonitorSample s = {};
   s.ms = (uint32_t)millis();
@@ -268,6 +267,10 @@ static inline void driverMonitorCaptureObserve(uint8_t bus, uint16_t id, uint8_t
 
   portENTER_CRITICAL(&driverMonitorCaptureMux);
   driverMonitorUpdateLiveLocked(s);
+  if (!driverMonitorPreRing || !driverMonitorArchive) {
+    portEXIT_CRITICAL(&driverMonitorCaptureMux);
+    return;
+  }
   driverMonitorPreRing[driverMonitorPreHead] = s;
   driverMonitorPreHead = (uint16_t)((driverMonitorPreHead + 1u) % DRIVER_MONITOR_PRE_CAPACITY);
   if (driverMonitorPreCount < DRIVER_MONITOR_PRE_CAPACITY) driverMonitorPreCount++;

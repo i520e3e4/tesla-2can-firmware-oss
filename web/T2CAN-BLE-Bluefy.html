@@ -114,6 +114,29 @@ select,input[type=password],input[type=text]{background:#12151c;color:var(--fg);
 </div>
 
 <div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <div style="font-size:15px;font-weight:700">电池预热（0x082）</div>
+    <span class="badge" id="phBadge">未连接</span>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <span>开启电池预热</span>
+    <label class="sw"><input id="swPreheat" type="checkbox" onchange="sendCmd('PREHEAT='+(this.checked?1:0))"><span class="tr"></span></label>
+  </div>
+  <div class="row">
+    <span>自动停止目标温度</span>
+    <select id="phTgtSel" onchange="sendCmd('PREHEAT_TGT='+this.value)">
+      <option value="25">25 °C</option>
+      <option value="30">30 °C</option>
+      <option value="35">35 °C</option>
+      <option value="40">40 °C</option>
+      <option value="45">45 °C</option>
+      <option value="50">50 °C</option>
+    </select>
+  </div>
+  <div class="note" id="phNote">通过车身总线发送 0x082 电池预热请求，达到目标温度自动停止。</div>
+</div>
+
+<div class="card">
   <div style="font-size:15px;font-weight:700;margin-bottom:4px">常用功能开关</div>
   <div class="row"><span>非高速 ALC（普通道路打灯变道）</span><label class="sw"><input id="swAlc" type="checkbox" onchange="sendCmd('ALC='+(this.checked?1:0))"><span class="tr"></span></label></div>
   <div class="row"><span>自动转向灯（NOA 变道自动打灯）</span><label class="sw"><input id="swBlink" type="checkbox" onchange="sendCmd('BLINK='+(this.checked?1:0))"><span class="tr"></span></label></div>
@@ -324,6 +347,21 @@ function render(d){
     else if(d.rshFresh){$('rshBadge').textContent='运行中 · 原厂 '+stk;$('rshBadge').className='badge ok';}
     else{$('rshBadge').textContent='等待 0x273';$('rshBadge').className='badge warn';}
     $('rshNote').textContent='0x273 收 '+(d.rshRx||0)+' / 发 '+(d.rshTx||0)+' · 使能发 '+(d.cfgTx||0)+' · 瞬时动作帧自动避让。';
+  }
+  if(d.ph!=null){
+    const sup=d.phSup!==0,on=!!d.ph,hot=!!d.phHot;
+    $('swPreheat').checked=sup&&on;
+    $('swPreheat').disabled=!sup&&!on;
+    $('phTgtSel').disabled=!sup;
+    if(d.phTgt!=null&&document.activeElement!==$('phTgtSel')){
+      const rounded=String(Math.round(Number(d.phTgt)/5)*5);
+      if([...$('phTgtSel').options].some(o=>o.value===rounded))$('phTgtSel').value=rounded;
+    }
+    if(!sup){$('phBadge').textContent='当前拓扑不支持';$('phBadge').className='badge bad';}
+    else if(on&&hot){$('phBadge').textContent='已达目标温度';$('phBadge').className='badge ok';}
+    else if(on){$('phBadge').textContent='预热中 · 目标 '+Number(d.phTgt||0).toFixed(0)+'°C';$('phBadge').className='badge ok';}
+    else{$('phBadge').textContent='已关闭';$('phBadge').className='badge';}
+    $('phNote').textContent='0x082 已发 '+(d.phTx||0)+' 帧 · 目标 '+Number(d.phTgt||0).toFixed(1)+' °C；达到目标温度或失速自动停止。';
   }
   if(d.bms){
     $('cap').textContent=d.full.toFixed(1)+' / '+(d.bol>10?d.bol.toFixed(1):'—')+' kWh';

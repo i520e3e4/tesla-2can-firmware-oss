@@ -725,6 +725,8 @@ static inline const char *canTaskStateName(uint8_t state) {
 }
 static volatile uint32_t lastCanAFrameMs = 0;
 static volatile uint32_t lastCanBFrameMs = 0;
+static volatile uint32_t canBusAActiveSinceMs = 0;
+static volatile uint32_t canBusBActiveSinceMs = 0;
 static volatile uint32_t canHardReinitCount = 0;
 static volatile uint32_t canHardReinitFailCount = 0;
 static volatile uint8_t  canLastHardReinitReason = CAN_SUP_NONE; // legacy supervisor command
@@ -759,6 +761,40 @@ static bool recoveryColdRetriesExhausted = false;
 
 static constexpr uint32_t RECOVERY_BUS_FRESH_MS = 3000;
 static constexpr uint32_t RECOVERY_SLEEP_QUIET_MS = 5000;
+
+#define CABIN_HEAT_CUSTOM_BUS_HEALTH_GATE 1
+static inline CabinHeatBusHealthPure cabinHeatEvaluateBusHealth(bool busB, uint32_t now) {
+  const uint8_t freshMask = __atomic_load_n(&canTxFreshMaskFast, __ATOMIC_ACQUIRE);
+  const uint32_t lastA = lastCanAFrameMs;
+  const uint32_t lastB = lastCanBFrameMs;
+  const uint32_t sinceA = canBusAActiveSinceMs;
+  const uint32_t sinceB = canBusBActiveSinceMs;
+  const bool busesLive =
+      lastA != 0u && (uint32_t)(now - lastA) <= RECOVERY_BUS_FRESH_MS &&
+      lastB != 0u && (uint32_t)(now - lastB) <= RECOVERY_BUS_FRESH_MS &&
+      sinceA != 0u && sinceB != 0u;
+  if (!busesLive) return CABIN_HEAT_BUS_BLOCKED;
+  // Require BOTH buses to have been continuously active for >= 3 s (use later wake timestamp).
+  const uint32_t laterWakeMs =
+      ((uint32_t)(now - sinceA) <= (uint32_t)(now - sinceB)) ? sinceA : sinceB;
+
+  if (!busB) {
+    const uint8_t eflg = mcpLastErrorFlags;
+    const bool busOff = (mcpState == 2u) || ((eflg & 0x20u) != 0u);
+    return cabinHeatEvaluateBusHealthPure(
+        mcpReady, freshMask, laterWakeMs, eflg, busOff, now);
+  }
+  bool twaiErrRecent = false;
+  portENTER_CRITICAL(&canRecoveryMux);
+  if ((canTwaiErrorAlertWindow.seenMask & TWAI_ALERT_ERR_PASS) != 0u &&
+      (uint32_t)(now - canTwaiErrorAlertWindow.lastErrPassMs) < CABIN_HEAT_TX_FAIL_BACKOFF_MS) {
+    twaiErrRecent = true;
+  }
+  portEXIT_CRITICAL(&canRecoveryMux);
+  const uint8_t synthFlags = twaiErrRecent ? CABIN_HEAT_MCP_ERR_TX_DEGRADED_MASK : 0u;
+  return cabinHeatEvaluateBusHealthPure(
+      twaiReady, freshMask, laterWakeMs, synthFlags, false, now);
+}
 static constexpr uint32_t RECOVERY_WAKE_ACQUIRE_MS = 5000;
 static constexpr uint32_t RECOVERY_ONE_BUS_STALE_MS = 4000;
 // Fast cold acquisition: CAN RX starts as soon as controllers are ready.
@@ -1731,12 +1767,14 @@ static bool nagProcessTsl9Mcp(const struct can_frame& rxf) {
       &isaSuppressionGeneration, config.isaSuppressionGenerationSnapshot,
       err, &txReason);
   const bool ok = attempted && err == MCP2515::ERROR_OK;
-  if (ok) {
-    mcpTxOk++;
-    mcpTxFailConsecutive = 0;
-  } else {
-    mcpTxFail++;
-    if (mcpTxFailConsecutive < 255) mcpTxFailConsecutive++;
+  if (attempted) {
+    if (ok) {
+      mcpTxOk++;
+      mcpTxFailConsecutive = 0;
+    } else {
+      mcpTxFail++;
+      if (mcpTxFailConsecutive < 255) mcpTxFailConsecutive++;
+    }
   }
   nagTsl9RecordTx(ok, nowMs, (uint8_t)((out.data[5] >> 2) & 0x0Fu),
                   result.handsOnModified, result.isaModified);

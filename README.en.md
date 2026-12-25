@@ -15,14 +15,16 @@ Both releases target **LilyGO T-2CAN (standard) / Tesla-2CAN V2** with an ESP32-
 
 | Release | First-boot default | Persistence across reboots | Recommended for |
 |---|---|---|---|
-| **[v1.0.2 (Latest / Recommended)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | **STOCK** | **Persists steering wheel `AUTO` only** in NVS (`features/swHeatMode`); selecting `STOCK / OFF / LOW / HIGH` clears AUTO memory so reboots return to **STOCK** (rear seats always boot to **STOCK**) | Everyday use: starts passive until you enable `AUTO` once, remembers `AUTO` across power cycles, and never leaves manual `LOW / HIGH` stuck on |
+| **[v1.0.3 (Latest / Recommended)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.3)** | **STOCK** | **Persists steering wheel `AUTO` only**; rear seats always boot to **STOCK** | Everyday use: improved steering wheel & rear seat heating stability, plus battery preheat control in BLE mode |
+| **[v1.0.2](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | **STOCK** | **Persists steering wheel `AUTO` only**; rear seats always boot to **STOCK** | Previous release (upgrade to v1.0.3 recommended) |
 | **[v1.0.1 (Always-AUTO on boot)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1)** | **AUTO** | **No NVS persistence**; every reboot resets steering wheel heating back to **AUTO** (rear seats boot to **STOCK**) | Users who want zero-config always-AUTO steering wheel heating on every power-up |
 
 ### Direct downloads
 
-| Release | Full flash (16 MiB, first install / recovery) | Web OTA (1.54 MiB, compatible layout) | Checksums |
+| Release | Full flash (16 MiB, first install / recovery) | Web OTA (~1.55 MiB, compatible layout) | Checksums |
 |---|---|---|---|
-| **v1.0.2 (Latest)** | [v1.0.2 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
+| **v1.0.3 (Latest)** | [v1.0.3 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.3 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-ota.bin) | [v1.0.3 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/SHA256SUMS.txt) |
+| **v1.0.2** | [v1.0.2 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
 | **v1.0.1** | [v1.0.1 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.1 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | [v1.0.1 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) |
 
 - **Full flash image**: Write over USB at `0x0`; overwrites existing settings and pairings.

@@ -187,6 +187,100 @@ int main() {
   assert(steeringWheelHeatResolveBootModePure(true, SWHEAT_MODE_AUTO, false) == SWHEAT_MODE_STOCK);
   assert(steeringWheelHeatResolveBootModePure(true, SWHEAT_MODE_HIGH, false) == SWHEAT_MODE_STOCK);
 
+  // 11. Startup/wake 3 s dual-bus settle & 3-tier self-healing error gates
+  assert(!cabinHeatBusTxHealthyPure(false, 0x03u, 1000u, 0x00u, false, 5000u));
+  assert(!cabinHeatBusTxHealthyPure(true, 0x00u, 1000u, 0x00u, false, 5000u));
+  assert(!cabinHeatBusTxHealthyPure(true, 0x01u, 1000u, 0x00u, false, 5000u)); // CAN A only (FRESH_MASK scenario)
+  assert(!cabinHeatBusTxHealthyPure(true, 0x02u, 1000u, 0x00u, false, 5000u)); // CAN B only
+  assert(!cabinHeatBusTxHealthyPure(true, 0x03u, 0u, 0x00u, false, 5000u));
+  assert(!cabinHeatBusTxHealthyPure(true, 0x03u, 1000u, 0x00u, false, 1288u)); // 288 ms after wake -> blocked!
+  assert(!cabinHeatBusTxHealthyPure(true, 0x03u, 1000u, 0x00u, false, 3999u)); // 2999 ms -> still settling
+  assert(cabinHeatBusTxHealthyPure(true, 0x03u, 1000u, 0x00u, false, 4000u));  // 3000 ms -> open!
+  // uint32_t millis() wraparound across 3000 ms settle window
+  assert(!cabinHeatBusTxHealthyPure(true, 0x03u, 0xFFFFF800u, 0x00u, false, 0x000003B7u));
+  assert(cabinHeatBusTxHealthyPure(true, 0x03u, 0xFFFFF800u, 0x00u, false, 0x000003B8u));
+
+  // Hard block on RXWAR/RXEP/TXBO (mask 0x2A, including 0x0B from morning black-box)
+  const uint8_t hardBlockBits[] = {0x02u, 0x08u, 0x20u, 0x0Bu, 0x25u};
+  for (uint8_t bit : hardBlockBits) {
+    assert(cabinHeatEvaluateBusHealthPure(true, 0x03u, 1000u, bit, false, 5000u) ==
+           CABIN_HEAT_BUS_BLOCKED);
+  }
+  // Degraded self-heal on TX-only EWARN/TXWAR/TXEP (mask 0x15, including 0x55 from live car)
+  const uint8_t degradedBits[] = {0x01u, 0x04u, 0x10u, 0x14u, 0x15u, 0x55u};
+  for (uint8_t bit : degradedBits) {
+    assert(cabinHeatEvaluateBusHealthPure(true, 0x03u, 1000u, bit, false, 5000u) ==
+           CABIN_HEAT_BUS_DEGRADED);
+    assert(!cabinHeatBusTxHealthyPure(true, 0x03u, 1000u, bit, false, 5000u));
+  }
+  // RX overflow bits (0x40 / 0x80) alone stay HEALTHY
+  assert(cabinHeatEvaluateBusHealthPure(true, 0x03u, 1000u, 0xC0u, false, 5000u) ==
+         CABIN_HEAT_BUS_HEALTHY);
+  assert(!cabinHeatBusTxHealthyPure(true, 0x03u, 1000u, 0x00u, true, 5000u));
+
+  assert(!cabinHeatHwTxCooldownActivePure(false, 5000u, 5100u));
+  assert(cabinHeatHwTxCooldownActivePure(true, 5000u, 5000u));
+  assert(cabinHeatHwTxCooldownActivePure(true, 5000u, 6499u));
+  assert(!cabinHeatHwTxCooldownActivePure(true, 5000u, 6500u));
+  assert(cabinHeatHwTxCooldownActivePure(true, 0xFFFFFC00u, 0x000001DBu));
+  assert(!cabinHeatHwTxCooldownActivePure(true, 0xFFFFFC00u, 0x000001DCu));
+
+  assert(cabinHeatDegradedProbeReadyPure(false, 5000u, 5000u));
+  assert(!cabinHeatDegradedProbeReadyPure(true, 5000u, 5999u));
+  assert(cabinHeatDegradedProbeReadyPure(true, 5000u, 6000u));
+  assert(!cabinHeatDegradedProbeReadyPure(true, 0xFFFFFD00u, 0x000000E7u));
+  assert(cabinHeatDegradedProbeReadyPure(true, 0xFFFFFD00u, 0x000000E8u));
+
+  // 12. Phase-anchored multi-cycle refresh (+200/+400/+600/+800 per 1000 ms cycle,
+  //     guard band [880..1199] around each 1000 ms stock slot, expires at 3000 ms)
+  uint8_t step = 0u;
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1000u));
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1199u));
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1200u) && step == 1u);
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1399u));
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1400u) && step == 2u);
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1600u) && step == 3u);
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1800u) && step == 4u);
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1879u));
+  // Guard band [880..1199] ms around the 1000 ms stock slot
+  uint8_t guardStep = 0u;
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, guardStep, 1880u));
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, guardStep, 2000u));
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, guardStep, 2199u));
+  // Cycle 1 & Cycle 2 continue seamlessly across dropped stock frames up to 3000 ms
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 2200u) && step == 5u);
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 2400u) && step == 6u);
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 2600u) && step == 7u);
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 2875u) && step == 8u); // delayed by pacing < 880
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 2880u));
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 3000u));
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 3200u) && step == 9u);
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 3800u) && step == 12u);
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 4000u)); // >= 3000 ms expired
+  assert(!cabinHeatAnchoredRefreshDuePure(false, 1000u, step, 1200u));
+  assert(cabinHeatAnchoredStepForAgePure(1000u, 2250u) == 5u);
+
+  // 13. Phase-anchored 0x7FF mux2 refresh ([40..70] ms after any 100 ms 0x7FF slot, >= 200 ms spacing)
+  assert(!cabinHeat7ffRefreshDuePure(false, 1000u, true, 1200u, true, 1000u, 1240u));
+  assert(!cabinHeat7ffRefreshDuePure(true, 1000u, false, 1200u, true, 1000u, 1240u));
+  assert(!cabinHeat7ffRefreshDuePure(true, 1000u, true, 1200u, true, 1000u, 1239u)); // phase 39 < 40
+  assert(cabinHeat7ffRefreshDuePure(true, 1000u, true, 1200u, true, 1000u, 1240u));  // phase 40, gap 240
+  assert(cabinHeat7ffRefreshDuePure(true, 1000u, true, 1200u, true, 1000u, 1270u));  // phase 70
+  assert(!cabinHeat7ffRefreshDuePure(true, 1000u, true, 1200u, true, 1000u, 1271u)); // phase 71 > 70
+  assert(!cabinHeat7ffRefreshDuePure(true, 1000u, true, 1200u, true, 1100u, 1240u)); // gap 140 < 200
+  // Bridges dropped mux2 using other 100 ms 0x7FF muxes, expires after 5000 ms
+  assert(cabinHeat7ffRefreshDuePure(true, 1000u, true, 5900u, true, 5700u, 5940u));
+  assert(!cabinHeat7ffRefreshDuePure(true, 1000u, true, 6100u, true, 5700u, 6140u)); // mux2 age 5140 > 5000
+  // Modulo 100 ms bridges a single dropped any-0x7FF too
+  assert(cabinHeat7ffRefreshDuePure(true, 1000u, true, 1100u, true, 1000u, 1240u)); // anyAge=140 -> phase 40
+
+  // 14. Periodic TX pacing (>= 25 ms spacing)
+  assert(cabinHeatPeriodicPacingReadyPure(false, 1000u, 1000u));
+  assert(!cabinHeatPeriodicPacingReadyPure(true, 1000u, 1024u));
+  assert(cabinHeatPeriodicPacingReadyPure(true, 1000u, 1025u));
+  assert(!cabinHeatPeriodicPacingReadyPure(true, 0xFFFFFFF0u, 0x00000008u));
+  assert(cabinHeatPeriodicPacingReadyPure(true, 0xFFFFFFF0u, 0x00000009u));
+
   printf("PASS steering_wheel_heat_pure (0x294)\n");
   return 0;
 }

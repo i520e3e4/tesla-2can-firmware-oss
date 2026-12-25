@@ -1789,10 +1789,12 @@ static bool pedalMapTransmitImmediateFromCache(uint8_t targetRaw) {
     MCP2515::ERROR mcpErr = MCP2515::ERROR_FAIL;
     const bool attempted = canTxMcpSend(&out, txEpoch, mcpErr, nullptr);
     ok = attempted && mcpErr == MCP2515::ERROR_OK;
-    portENTER_CRITICAL(&pedalMapMux);
-    if (ok) { mcpTxOk++; mcpTxFailConsecutive = 0; }
-    else { mcpTxFail++; if (mcpTxFailConsecutive < 255) mcpTxFailConsecutive++; }
-    portEXIT_CRITICAL(&pedalMapMux);
+    if (attempted) {
+      portENTER_CRITICAL(&pedalMapMux);
+      if (ok) { mcpTxOk++; mcpTxFailConsecutive = 0; }
+      else { mcpTxFail++; if (mcpTxFailConsecutive < 255) mcpTxFailConsecutive++; }
+      portEXIT_CRITICAL(&pedalMapMux);
+    }
   } else {
     return false;
   }
@@ -2002,7 +2004,9 @@ static void handlePedalMap334OnCanA(const struct can_frame &src) {
   MCP2515::ERROR mcpErr=MCP2515::ERROR_FAIL;
   const bool attempted=canTxMcpSend(&out,txEpoch,mcpErr,nullptr);
   portENTER_CRITICAL(&pedalMapMux);
-  if(attempted && mcpErr==MCP2515::ERROR_OK) {
+  if (!attempted) {
+    pedalMapBlocked++;
+  } else if (mcpErr==MCP2515::ERROR_OK) {
     pedalMapTxOk++;
     pedalMapFollowTxOk++;
     if (apDriveProfileTx) apDriveProfileTxOk++;
@@ -2411,7 +2415,7 @@ static void sendStalkFrameCanA(uint8_t turn, uint32_t txEpoch, bool directUser) 
   const bool attempted = canTxMcpSendTagged(
       &out, txEpoch, traceSource, mcpErr, nullptr);
   stalkFrameRecordResult(turn, directUser,
-                         attempted && mcpErr == MCP2515::ERROR_OK, true);
+                         attempted && mcpErr == MCP2515::ERROR_OK, attempted);
 }
 
 

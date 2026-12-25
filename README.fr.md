@@ -15,14 +15,16 @@ Les deux versions sont destinées aux cartes **LilyGO T-2CAN standard / Tesla-2C
 
 | Version | Démarrage initial | Mémoire après redémarrage | Usage recommandé |
 |---|---|---|---|
-| **[v1.0.2 (Dernière / Recommandée)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | **STOCK (origine)** | **Mémorise uniquement le mode `AUTO` du volant** en NVS (`features/swHeatMode`) ; les autres modes (`STOCK / OFF / LOW / HIGH`) et les sièges arrière reviennent à **STOCK** | Usage quotidien : inactif au premier démarrage, conserve `AUTO` après coupure sans jamais laisser un mode manuel bloqué |
+| **[v1.0.3 (Dernière / Recommandée)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.3)** | **STOCK (origine)** | **Mémorise uniquement le mode `AUTO` du volant** ; sièges arrière sur **STOCK** | Usage quotidien : stabilité du chauffage améliorée et préchauffage batterie en mode BLE |
+| **[v1.0.2](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | **STOCK (origine)** | **Mémorise uniquement le mode `AUTO` du volant** ; sièges arrière sur **STOCK** | Version précédente (mise à jour vers v1.0.3 recommandée) |
 | **[v1.0.1 (AUTO au démarrage)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1)** | **AUTO** | **Aucune écriture NVS** ; chaque redémarrage remet le volant sur **AUTO** (sièges arrière sur **STOCK**) | Pour les utilisateurs qui souhaitent le chauffage volant en `AUTO` à chaque mise sous tension sans configuration |
 
 ### Téléchargement direct
 
-| Version | Image complète (16 Mio, installation / restauration) | Image OTA (1,54 Mio, mise à jour web) | Sommes SHA-256 |
+| Version | Image complète (16 Mio, installation / restauration) | Image OTA (~1,55 Mio, mise à jour web) | Sommes SHA-256 |
 |---|---|---|---|
-| **v1.0.2 (Dernière)** | [v1.0.2 Image complète](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 Image OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
+| **v1.0.3 (Dernière)** | [v1.0.3 Image complète](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.3 Image OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/tesla-2can-v2-ota.bin) | [v1.0.3 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.3/SHA256SUMS.txt) |
+| **v1.0.2** | [v1.0.2 Image complète](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 Image OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
 | **v1.0.1** | [v1.0.1 Image complète](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.1 Image OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | [v1.0.1 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) |
 
 Vérifiez les fichiers avec les sommes SHA-256. Pour la première installation, débranchez les bus CAN du véhicule et testez la carte sur banc. Les versions `v1.0.1` et `v1.0.2` partagent le même partitionnement (mise à jour OTA directe).

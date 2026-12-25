@@ -208,12 +208,17 @@ static String t2BleBuildStatusJson() {
   uint8_t rshSL = 0u, rshSC = 0u, rshSR = 0u;
   if (rsh.stockValid) rearSeatHeatDecodeStockPure(rsh.stockRaw, rshSL, rshSC, rshSR);
 
-  char out[768];
+  PreheatRuntimeSnapshot ph = {};
+  preheatRuntimeSnapshot(now, ph);
+  const bool phSup = activeProfilePreheatSupported();
+
+  char out[896];
   snprintf(out, sizeof(out),
     "{\"auth\":1,\"fw\":\"%s\",\"name\":\"%s\",\"heap\":%u,\"up\":%lu,\"canA\":%u,\"canB\":%u,"
     "\"tlssc\":%u,\"restore\":%u,\"alc\":%u,\"blink\":%u,\"hw3\":%u,"
     "\"swhSup\":%u,\"swh\":%u,\"swhRx\":%lu,\"swhTx\":%lu,\"swhFresh\":%u,\"swhStk\":\"%s\",\"swhDc\":%u,\"cfgTx\":%lu,"
     "\"rsh\":[%u,%u,%u],\"rshStk\":[%u,%u,%u],\"rshRx\":%lu,\"rshTx\":%lu,\"rshFresh\":%u,"
+    "\"phSup\":%u,\"ph\":%u,\"phTgt\":%.1f,\"phTx\":%lu,\"phHot\":%u,"
     "\"r331Ok\":%lu,\"r331Rx\":%lu,"
     "\"bms\":%u,\"mux\":%u,\"full\":%.2f,\"bol\":%.1f,\"rem\":%.2f,\"buf\":%.2f,\"soc\":%.1f,"
     "\"dMv\":%ld,\"cMax\":%.3f,\"cMin\":%.3f,\"tMax\":%.1f,\"tMin\":%.1f,"
@@ -229,6 +234,8 @@ static String t2BleBuildStatusJson() {
     (unsigned)rsh.targets.left, (unsigned)rsh.targets.center, (unsigned)rsh.targets.right,
     (unsigned)rshSL, (unsigned)rshSC, (unsigned)rshSR,
     (unsigned long)rsh.stockRxCount, (unsigned long)rsh.txOk, rshFresh ? 1u : 0u,
+    phSup ? 1u : 0u, ph.enabled ? 1u : 0u, ph.targetCx10 * 0.1f,
+    (unsigned long)ph.txOk, ph.targetReached ? 1u : 0u,
     (unsigned long)tlsNrReplayOk, (unsigned long)tlsNrStockRx,
     (b.has352 || b.has132 || b.has292) ? 1u : 0u, b.is352Mux ? 1u : 0u,
     b.fullPackKwhX100 * 0.01f, b.bolEnergyRaw * 0.1f, b.remainKwhX100 * 0.01f,
@@ -395,6 +402,25 @@ static void t2BleHandleCommand(String rawCmd) {
       if (rearSeatHeatParseZonePure(zoneStr.c_str(), zone) &&
           rearSeatHeatParseModePure(modeStr.c_str(), mode)) {
         (void)rearSeatHeatSetZoneMode(zone, mode);
+      }
+    }
+    t2BlePushNow = true;
+    return;
+  }
+  if (upper == "PREHEAT=1" || upper == "PREHEAT=0") {
+    const bool en = upper.endsWith("1");
+    if (!en || activeProfilePreheatSupported()) {
+      (void)preheatSetEnabled(en);
+    }
+    t2BlePushNow = true;
+    return;
+  }
+  if (upper.startsWith("PREHEAT_TGT=")) {
+    if (activeProfilePreheatSupported()) {
+      const float valC = rawCmd.substring(12).toFloat();
+      const int32_t targetCx10 = (int32_t)(valC * 10.0f + (valC >= 0.0f ? 0.5f : -0.5f));
+      if (targetCx10 >= PREHEAT_TARGET_MIN_CX10 && targetCx10 <= PREHEAT_TARGET_MAX_CX10) {
+        (void)preheatSetTargetCx10(targetCx10);
       }
     }
     t2BlePushNow = true;
