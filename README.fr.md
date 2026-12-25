@@ -7,11 +7,19 @@ Firmware personnalisé open source (GPL-3.0) pour **LilyGO T-2CAN / Tesla-2CAN V
 >
 > 🔐 **Mot de passe par défaut** : `12345678` (Wi-Fi et authentification BLE). **Modifiez-le dès la première utilisation.**
 
-## Télécharger le firmware et comparer les versions
+## Cartes prises en charge et téléchargement du firmware
 
-Les deux versions sont destinées aux cartes **LilyGO T-2CAN standard / Tesla-2CAN V2** (ESP32-S3, 16 Mo de flash, MCP2515) et intègrent le correctif R3 de protection boîte à gants / commandes carrosserie. Les cartes T-2CAN-FD (MCP2518) et 3CAN sont incompatibles. Le tableau de bord affiche la version amont `v3.30.3`.
+Vérifiez le modèle de votre carte avant de télécharger. **Ne flashez jamais le firmware d'une carte sur une autre : leurs brochages sont incompatibles.**
 
-### Différences entre v1.0.2 et v1.0.1
+| Carte | MCU et contrôleur CAN | Préfixe de fichier (`v1.0.4+` et CI) | Statut |
+|---|---|---|---|
+| **LilyGO T-2CAN (standard) / Tesla-2CAN V2** | ESP32-S3 + MCP2515 (16 MHz) | `LilyGO-T2CAN-V2-...` (anciens `v1.0.1`–`v1.0.3` : `tesla-2can-v2-...`) | **Version officielle (recommandée : `v1.0.3`)** |
+| **Waveshare ESP32-S3-CAN-2CH** | ESP32-S3R8 + XL2515 (16 MHz) | `Waveshare-2CAN-...` | Compilé par CI ; en attente de validation matérielle avant `v1.0.4` |
+
+- **Cartes incompatibles** : T-2CAN-FD (MCP2518) et cartes 3CAN. Le tableau de bord affiche la version amont `v3.30.3`.
+- **Protection OTA anti-erreur** : Les nouvelles versions vérifient l'identifiant matériel pendant la mise à jour OTA web et bloquent automatiquement tout firmware destiné à une autre carte. Vérifiez toujours le préfixe du fichier avant un flash USB complet (16 Mio).
+
+### Différences entre les versions (LilyGO T-2CAN V2)
 
 | Version | Démarrage initial | Mémoire après redémarrage | Usage recommandé |
 |---|---|---|---|

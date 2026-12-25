@@ -8,6 +8,10 @@
 
 #if defined(BOARD_WAVESHARE_S3_CAN_2CH)
 // Waveshare ESP32-S3-CAN-2CH (official WS_GPIO.h / WS_XL2515.cpp, 16 MHz crystal)
+#define T2CAN_BOARD_ID "WAVESHARE_2CAN"
+#define T2CAN_BOARD_NAME "Waveshare-2CAN"
+#define T2CAN_BOARD_REQUIRE_TAG 1
+
 // CAN B / ESP32-S3 TWAI (CH1)
 #define CAN_TX 15
 #define CAN_RX 16
@@ -26,6 +30,10 @@
 #define MCP2515_RST -1
 #else
 // Default: LilyGO T-2CAN / Tesla-2CAN V2 (ESP32-S3, 16 MHz crystal)
+#define T2CAN_BOARD_ID "LILYGO_T2CAN_V2"
+#define T2CAN_BOARD_NAME "LilyGO-T2CAN-V2"
+#define T2CAN_BOARD_REQUIRE_TAG 0
+
 // CAN B / ESP32-S3 TWAI
 #define CAN_TX 7
 #define CAN_RX 6

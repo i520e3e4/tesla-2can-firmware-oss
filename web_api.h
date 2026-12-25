@@ -2040,11 +2040,116 @@ static void otaRecordFailure(const char *stage, const char *message, uint8_t err
     otaErrMsg[sizeof(otaErrMsg) - 1] = '\0';
 }
 
+#ifndef T2CAN_BOARD_ID
+#define T2CAN_BOARD_ID "LILYGO_T2CAN_V2"
+#endif
+#ifndef T2CAN_BOARD_NAME
+#define T2CAN_BOARD_NAME "LilyGO-T2CAN-V2"
+#endif
+#ifndef T2CAN_BOARD_REQUIRE_TAG
+#define T2CAN_BOARD_REQUIRE_TAG 0
+#endif
+
+// Embedded once in .rodata so OTA can verify target hardware before committing.
+static const char kT2CanBoardMarker[] = "T2CAN_HW_BOARD=" T2CAN_BOARD_ID;
+
+static const char *otaBoardMarkerId() {
+    const char * volatile p = kT2CanBoardMarker;
+    return p + 15;
+}
+
+// Streaming board-marker scanner. Prefix bytes are XOR-masked so the scanner
+// itself never embeds a second literal "T2CAN_HW_BOARD=" string into the image.
+struct OtaBoardGuard {
+    static constexpr uint8_t kMask = 0x5Au;
+    static constexpr size_t kPrefixLen = 15; // strlen("T2CAN_HW_BOARD=")
+    static constexpr size_t kMaxIdLen = 31;
+    uint8_t prefixMatched = 0;
+    bool capturingId = false;
+    uint8_t idLen = 0;
+    char idBuf[kMaxIdLen + 1] = {};
+    bool matchedThisBoard = false;
+    bool mismatchedBoard = false;
+    char mismatchId[kMaxIdLen + 1] = {};
+
+    static uint8_t expectedPrefixByte(size_t idx) {
+        static const uint8_t kMasked[kPrefixLen] = {
+            uint8_t('T' ^ kMask), uint8_t('2' ^ kMask), uint8_t('C' ^ kMask),
+            uint8_t('A' ^ kMask), uint8_t('N' ^ kMask), uint8_t('_' ^ kMask),
+            uint8_t('H' ^ kMask), uint8_t('W' ^ kMask), uint8_t('_' ^ kMask),
+            uint8_t('B' ^ kMask), uint8_t('O' ^ kMask), uint8_t('A' ^ kMask),
+            uint8_t('R' ^ kMask), uint8_t('D' ^ kMask), uint8_t('=' ^ kMask),
+        };
+        return uint8_t(kMasked[idx] ^ kMask);
+    }
+
+    void reset() {
+        prefixMatched = 0;
+        capturingId = false;
+        idLen = 0;
+        idBuf[0] = '\0';
+        matchedThisBoard = false;
+        mismatchedBoard = false;
+        mismatchId[0] = '\0';
+    }
+
+    void feed(const uint8_t *buf, size_t len) {
+        if (!buf || len == 0 || mismatchedBoard) return;
+        for (size_t i = 0; i < len; ++i) {
+            const uint8_t b = buf[i];
+            if (capturingId) {
+                if (b == '\n' || b == '\0') {
+                    idBuf[idLen] = '\0';
+                    capturingId = false;
+                    if (idLen > 0) {
+                        if (strcmp(idBuf, T2CAN_BOARD_ID) == 0) {
+                            matchedThisBoard = true;
+                        } else {
+                            mismatchedBoard = true;
+                            memcpy(mismatchId, idBuf, idLen + 1);
+                            return;
+                        }
+                    }
+                    prefixMatched = 0;
+                    idLen = 0;
+                } else if ((b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_' || b == '-') {
+                    if (idLen < kMaxIdLen) {
+                        idBuf[idLen++] = char(b);
+                    } else {
+                        capturingId = false;
+                        prefixMatched = 0;
+                        idLen = 0;
+                    }
+                } else {
+                    capturingId = false;
+                    prefixMatched = (b == expectedPrefixByte(0)) ? 1 : 0;
+                    idLen = 0;
+                }
+                continue;
+            }
+            if (b == expectedPrefixByte(prefixMatched)) {
+                ++prefixMatched;
+                if (prefixMatched == kPrefixLen) {
+                    prefixMatched = 0;
+                    capturingId = true;
+                    idLen = 0;
+                }
+            } else {
+                prefixMatched = (b == expectedPrefixByte(0)) ? 1 : 0;
+            }
+        }
+    }
+};
+
+static OtaBoardGuard otaBoardGuard;
+
 static String otaStatusJson() {
     String resp;
     JsonWriterArduino jw(resp);
     jw.boolean("ok", otaSuccess && !otaError);
     jw.boolean("inProgress", otaInProgress);
+    jw.string("board", T2CAN_BOARD_NAME);
+    jw.string("boardId", otaBoardMarkerId());
     jw.string("error", otaErrMsg);
     jw.string("stage", otaStage);
     jw.u32("updateError", otaUpdateError);
@@ -2076,6 +2181,7 @@ static void httpOtaUpload() {
         otaStage      = "begin";
         otaUpdateError = 0;
         otaErrMsg[0]  = '\0';
+        otaBoardGuard.reset();
         T2CAN_SERIAL_PRINTF("[OTA] Start: %s\n", up.filename.c_str());
 
         if (!prepareCanForMaintenance()) {
@@ -2090,7 +2196,13 @@ static void httpOtaUpload() {
         otaBytes += up.currentSize; // Received payload, including failed writes.
         if (!otaError) {
             otaStage = "write";
-            if (Update.write(up.buf, up.currentSize) != up.currentSize) {
+            otaBoardGuard.feed(up.buf, up.currentSize);
+            if (otaBoardGuard.mismatchedBoard) {
+                otaRecordFailure("board", "Wrong board firmware; expected " T2CAN_BOARD_NAME, 0);
+                Update.abort();
+                T2CAN_SERIAL_PRINTF("[OTA] Board mismatch: got %s, expected %s\n",
+                                    otaBoardGuard.mismatchId, T2CAN_BOARD_ID);
+            } else if (Update.write(up.buf, up.currentSize) != up.currentSize) {
                 otaRecordFailure("write", Update.errorString(), Update.getError());
                 Update.abort();
                 T2CAN_SERIAL_PRINTF("[OTA] write() failed: %s\n", otaErrMsg);
@@ -2098,7 +2210,11 @@ static void httpOtaUpload() {
         }
     } else if (up.status == UPLOAD_FILE_END) {
         otaUploadEnded = true;
-        if (!otaError && Update.end(true)) {
+        if (!otaError && T2CAN_BOARD_REQUIRE_TAG && !otaBoardGuard.matchedThisBoard) {
+            otaRecordFailure("board", "Missing board tag; expected " T2CAN_BOARD_NAME, 0);
+            Update.abort();
+            T2CAN_SERIAL_PRINTF("[OTA] Rejected untagged firmware on %s\n", T2CAN_BOARD_NAME);
+        } else if (!otaError && Update.end(true)) {
             otaSuccess = true;
             otaStage   = "complete";
             otaTotal   = otaBytes;

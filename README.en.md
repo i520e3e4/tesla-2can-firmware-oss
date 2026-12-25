@@ -7,11 +7,19 @@ Open-source custom firmware (GPL-3.0) for **LilyGO T-2CAN / Tesla-2CAN V2 (ESP32
 >
 > 🔐 **Default Password**: The default Wi-Fi password and BLE authentication passphrase is `12345678`. **Change the Wi-Fi password immediately after first setup** (BLE auth automatically syncs with it).
 
-## Firmware downloads & version comparison
+## Supported boards & firmware downloads
 
-Both releases target **LilyGO T-2CAN (standard) / Tesla-2CAN V2** with an ESP32-S3, 16 MB flash and MCP2515, and include the R3 glovebox/body-action protection fix. T-2CAN-FD (MCP2518) and 3CAN boards are incompatible. The dashboard displays the upstream version `v3.30.3`.
+Check your board model before downloading. **Do not cross-flash firmware between boards — their pinouts are incompatible.**
 
-### Differences between v1.0.2 and v1.0.1
+| Board | MCU & CAN controller | Filename prefix (`v1.0.4+` & CI builds) | Status |
+|---|---|---|---|
+| **LilyGO T-2CAN (standard) / Tesla-2CAN V2** | ESP32-S3 + MCP2515 (16 MHz) | `LilyGO-T2CAN-V2-...` (legacy `v1.0.1`–`v1.0.3`: `tesla-2can-v2-...`) | **Released (recommended: `v1.0.3`)** |
+| **Waveshare ESP32-S3-CAN-2CH** | ESP32-S3R8 + XL2515 (16 MHz) | `Waveshare-2CAN-...` | Built in CI; pending hardware verification before `v1.0.4` release |
+
+- **Incompatible boards**: T-2CAN-FD (MCP2518) and 3CAN boards are not supported. The dashboard displays the upstream version `v3.30.3`.
+- **OTA wrong-board protection**: Newer builds include a built-in hardware marker check during Web OTA and automatically reject firmware built for another board before committing to flash. Always double-check the filename prefix when flashing a full 16 MB image over USB.
+
+### Release differences (LilyGO T-2CAN V2)
 
 | Release | First-boot default | Persistence across reboots | Recommended for |
 |---|---|---|---|

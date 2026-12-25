@@ -40,11 +40,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - board: t2can-v2
-            prefix: tesla-2can-v2
+          - board: LilyGO-T2CAN-V2
+            prefix: LilyGO-T2CAN-V2
+            board_id: LILYGO_T2CAN_V2
             extra_flags: ""
-          - board: waveshare-s3-can-2ch
-            prefix: tesla-2can-waveshare-s3-can-2ch
+          - board: Waveshare-2CAN
+            prefix: Waveshare-2CAN
+            board_id: WAVESHARE_2CAN
             extra_flags: "-DBOARD_WAVESHARE_S3_CAN_2CH"
     steps:
       - name: Checkout repository
@@ -108,15 +110,32 @@ jobs:
           fi
           mkdir -p artifacts
           PREFIX="${{ matrix.prefix }}"
-          cp "$OUT_DIR/T2CAN-Universal-v3.30.3-LP_YL.ino.bin" "artifacts/${PREFIX}-${BUILD_TAG}-ota.bin"
-          cp "$OUT_DIR/T2CAN-Universal-v3.30.3-LP_YL.ino.merged.bin" "artifacts/${PREFIX}-${BUILD_TAG}-fullflash-16MB.bin"
-          (cd artifacts && sha256sum "${PREFIX}-${BUILD_TAG}-fullflash-16MB.bin" "${PREFIX}-${BUILD_TAG}-ota.bin" > SHA256SUMS.txt)
+          cp "$OUT_DIR/T2CAN-Universal-v3.30.3-LP_YL.ino.bin" "artifacts/${PREFIX}-${BUILD_TAG}-OTA.bin"
+          cp "$OUT_DIR/T2CAN-Universal-v3.30.3-LP_YL.ino.merged.bin" "artifacts/${PREFIX}-${BUILD_TAG}-FULL-16MB.bin"
+          (cd artifacts && sha256sum "${PREFIX}-${BUILD_TAG}-FULL-16MB.bin" "${PREFIX}-${BUILD_TAG}-OTA.bin" > SHA256SUMS.txt)
           ls -lh artifacts/
+
+      - name: Verify embedded OTA board marker
+        run: |
+          python3 - <<'PY'
+          import os, pathlib
+          prefix = "${{ matrix.prefix }}"
+          tag = os.environ["BUILD_TAG"]
+          expected_id = "${{ matrix.board_id }}".encode("ascii")
+          ota_bin = pathlib.Path(f"artifacts/{prefix}-{tag}-OTA.bin")
+          raw = ota_bin.read_bytes()
+          prefix_count = raw.count(b"T2CAN_HW_BOARD=")
+          exact_marker = b"T2CAN_HW_BOARD=" + expected_id + b"\x00"
+          exact_count = raw.count(exact_marker)
+          assert prefix_count == 1, f"{ota_bin.name}: expected 1 board marker prefix, got {prefix_count}"
+          assert exact_count == 1, f"{ota_bin.name}: missing exact marker {exact_marker!r} (count={exact_count})"
+          print(f"Verified {ota_bin.name}: embedded {exact_marker.decode('ascii', 'ignore')!r} (unique)")
+          PY
 
       - name: Upload firmware binaries
         uses: actions/upload-artifact@v7
         with:
-          name: firmware-${{ matrix.board }}-${{ env.BUILD_TAG }}
+          name: ${{ matrix.board }}-${{ env.BUILD_TAG }}
           path: artifacts/*
           retention-days: 14
 
